@@ -43,6 +43,7 @@ src/
     gestures.ts      pointerGesture(), pinchProgress(), velocity(), wheel gesture reducer
     motion.ts        turnFrame(), zoomFrame(), dropFrame(), relayFrame(), settle()
     theme.ts         SCHEME_COLORS, screenScheme(), tintedSurface()
+    depth.ts         depthMax(), formatDepth(), depthLabel(), depthGradient(), markerTop(), stepDepth(): the depth control's pure helpers
     *.test.ts        one test file per module
   picker/
     HslPicker.tsx    public component; owns state; animation driver
@@ -50,6 +51,7 @@ src/
     surface.ts       shared ground, surface and inkOnColor classes: tinted background, dot texture, scheme cross-fade
     Theme.stories.tsx  both schemes and the tint across hues
     PickerFace.tsx   one face: ceiling, grid region, zoom control, hints
+    DepthControl.tsx ceiling + grid region + the panel over them; the open/close swap and its focus
     Ceiling.tsx      collapsed perspective gradient (a button)
     DepthPanel.tsx   expanded panel: swatch + vertical DepthSlider
     FaceGrid.tsx     patch radiogroup (5 × 7 to start) with keyboard handling
@@ -202,7 +204,7 @@ type PickerAction =
   | { type: "setDepth"; value: number }               // depth slider
   | { type: "turn"; direction: TurnDirection }        // drag, wheel, peek strip, keyboard
   | { type: "zoom"; delta: 1 | -1 }                   // buttons, dblclick, pinch, Shift/Ctrl+wheel, keyboard
-  | { type: "toggleExpanded" }                        // ceiling click or drag, Done
+  | { type: "toggleExpanded" }                        // ceiling click or drag, Done, Escape
   | { type: "move"; dx: -1 | 0 | 1; dy: -1 | 0 | 1 }; // arrow keys in the grid
 
 initialPickerState(initial?: Hsl): PickerState; // START_FACE, zoom 0, collapsed, lattice laid from the selection
@@ -235,21 +237,22 @@ type HslPickerProps = {
 - Owns `const [state, setState] = createSignal(initialPickerState(props.value ?? props.initialColor))`. The displayed selection is `selection = () => (props.value !== undefined ? roundHsl(props.value) : state().selection)`.
 - `view = () => syncLattice({ ...state(), selection: selection() })` is the state as displayed. `syncLattice` (§3.6) re-lays any grid axis whose stored lattice doesn't hold the displayed selection and centers it there; on the other axes it stores the window's actual center. So a parent's `value` is always a patch, and the next pick or arrow doesn't move the grid. `view()` is a new object on every read, so `reachEnd`'s `after` is compared by value, not identity. `dispatch(a)` runs `pickerReducer(view(), a)`, stores the result, and calls `onChange` when the selection changed. In controlled mode the stored selection is ignored, so a pick shows only once the parent passes it back as `value`, and the parent can reject or adjust it.
 - Only the selection is controllable. The face, zoom and panel stay internal in both modes. The mode is fixed at mount by whether `value` is defined, as in React; switching later isn't supported.
-- Derived data (`faceLayout`, `peekStrips`, `ceilingStops`) are `createMemo`s over `view()`, so in controlled mode they follow the parent's `value`. None of them is a list of colors: the grid and strips get `FaceParams`, and the per-patch colors are computed by CSS ([§7.1](#71-patch-colors-in-css)).
+- Derived data (`faceLayout`, `peekStrips`, and `ceilingStops` inside `DepthControl`) are `createMemo`s over `view()`, so in controlled mode they follow the parent's `value`. None of them is a list of colors: the grid and strips get `FaceParams`, and the per-patch colors are computed by CSS ([§7.1](#71-patch-colors-in-css)).
 - Renders the header (close button, title), the current `PickerFace` (plus the target's during a turn, [§6.1](#61-transition-controller)), and the confirm button. The confirm button's background is the selection ([§7](#7-styling)) and its label is `toCss(selection)`.
 - Owns the transition controller ([§6.1](#61-transition-controller)): `turn`, `zoom` and `toggleExpanded` go through it instead of straight to `dispatch`.
 
 ### 4.2 `PickerFace`
 
-Presentational. Props: the memoized face data, `expanded`, `zoom`, and `dispatch`. Top to bottom it lays out: the depth label row, `Ceiling`, the grid region (y-axis label, top strip, left strip, `FaceGrid`, right strip, bottom strip, x-axis labels), and a footer row with `ZoomControl` and the hints. When `expanded`, `DepthPanel` is absolutely positioned over the grid region as its sibling, not inside it, so slider pointer and wheel events never reach the turn and pinch listeners. The grid region is `inert` while expanded, so its hidden patches and strips leave the tab order.
+Presentational. Props: the memoized face data, `expanded`, `zoom`, and `dispatch`. Top to bottom it lays out: the depth label row, `Ceiling`, the grid region (y-axis label, top strip, left strip, `FaceGrid`, right strip, bottom strip, x-axis labels), and a footer row with `ZoomControl` and the hints. The ceiling, the grid region and the panel are laid out by `DepthControl` ([§4.3](#43-ceiling-and-expanded-slider-panel)), with the grid region as its children. When `expanded`, `DepthPanel` covers `Ceiling`: the ceiling stays mounted but hidden (`visibility: hidden`, so it leaves the tab order and the accessibility tree yet keeps its row, and the panel drop can start from it), and the panel is absolutely positioned over the ceiling's row and the grid region as their sibling, not inside the grid region, so slider pointer and wheel events never reach the turn and pinch listeners. Nothing below moves. The grid region is `inert` while expanded, so its hidden patches and strips leave the tab order.
 
 Styles come from one `sva` slot recipe colocated in the file (slots: `root`, `depthLabel`, `gridRegion`, `axisLabel`, `footer`, `hint`).
 
 ### 4.3 `Ceiling` and expanded slider panel
 
-- **`Ceiling`** is a `<button aria-expanded>` labelled "_Lightness 56%. Open slider_" (or "_Close slider_"). Inside, a span is tilted with CSS 3D: the wrapper sets `perspective: 300px; perspective-origin: 50% 100%`; the span sets `width: 72%; transform-origin: 50% 100%; transform: rotateX(-58deg)`. The gradient and the marker position are CSS variables ([§7](#7-styling)).
+- **`Ceiling`** is a `<button>` labelled "_Lightness 56%. Open slider_". The panel replaces it while open (the requirements' hatch), so it has no expanded state and no `aria-expanded`, which would always read false. Inside, a span is tilted with CSS 3D: the wrapper sets `perspective: 300px; perspective-origin: 50% 100%`; the span sets `width: 72%; transform-origin: 50% 100%; transform: rotateX(-58deg)`. The gradient and the marker position are CSS variables ([§7](#7-styling)).
 - **`DepthPanel`** contains the depth name and value (as the slider's `<label>`), a Done button, the swatch (color, `toCss`, `toHex`, ink from `contrastInk`), and `DepthSlider`.
-- **`DepthSlider`** is a native `<input type="range">` with `writing-mode: vertical-lr; direction: rtl` (maximum at the top), `step=0.1` to match the stored precision, `max` 100 (hue: 359.9, so every valid hue is representable), `aria-valuetext` set to the formatted value, and `onInput` dispatching `setDepth` with `Number(e.currentTarget.value)`. A native input gives screen-reader behavior for free. Because 0.1 steps are too fine for the keyboard, a `keydown` handler makes the arrow keys step by 1 (10 with Shift) and Page Up/Down by 10.
+- **`DepthSlider`** is a native `<input type="range">` with `writing-mode: vertical-lr; direction: rtl` (maximum at the top), `step=0.1` to match the stored precision, `max` 100 (hue: 359.9, so every valid hue is representable), `aria-valuetext` set to the formatted value, and `onInput` dispatching `setDepth` with `Number(e.currentTarget.value)`. A native input gives screen-reader behavior for free. Because 0.1 steps are too fine for the keyboard, a `keydown` handler makes the arrow keys step by 1 (10 with Shift) and Page Up/Down by 10. A step snaps to the next whole number (or multiple of 10) in its direction, so 56.3 goes to 57, 60 or 50, and clamps at 0 and the max without wrapping hue; Home and End stay native. The rule is `stepDepth` in `src/hsl/depth.ts`.
+- **Wiring**: `DepthControl` takes `{ face, selection, expanded, onToggle, onDepth }` and the grid region as children; `PickerFace` connects `onToggle` to `toggleExpanded` and `onDepth` to `setDepth`. It memoizes `depthGradient(ceilingStops(face, selection))` once and passes it to `Ceiling` (`{ face, selection, gradient, onOpen, ref }`) and `DepthPanel` (`{ face, selection, gradient, onDepth, onDone }`), which take callbacks, not `dispatch`. Escape anywhere in the panel calls `onDone`. `DepthPanel` focuses the slider when it mounts. Only `DepthControl` knows why the panel closed: after a Done or Escape close renders, it focuses the ceiling; a close from elsewhere (a turn) leaves focus where it is. The ceiling marker and the slider thumb are drawn in `picker.inkOnColor.dark` with a `picker.inkOnColor.light` halo, which reads on any part of the gradient in either scheme.
 
 ### 4.4 `FaceGrid` and patches
 
@@ -330,7 +333,7 @@ Turn, zoom, the panel drop and the edge rule's re-lay are **transitions**: each 
 | ---------- | --------------------------------------------------------------------- | -------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ------------- |
 | Turn       | Peek strip, Shift + Arrow, wheel                                      | One-finger drag on the grid                                    | Drag distance along the locked axis ÷ face width (horizontal) or height (vertical) | 500 ms        |
 | Zoom       | Zoom buttons, double-click, `+` / `-`, Shift or Ctrl + wheel          | Pinch on the grid                                              | `log2(pointer distance ÷ anchor distance)`, one level per doubling                 | 320 ms        |
-| Panel drop | Ceiling click, Done button                                            | Drag down from the ceiling; drag up on the open panel's header | Drag distance ÷ panel height                                                       | 420 ms        |
+| Panel drop | Ceiling click, Done button, Escape                                    | Drag down from the ceiling; drag up on the open panel's header | Drag distance ÷ panel height                                                       | 420 ms        |
 | Re-lay     | Edge pick (after the double-click interval), arrow onto an edge patch | —                                                              | —                                                                                  | 200 ms        |
 
 ### 6.1 Transition controller
@@ -360,7 +363,7 @@ Turn, zoom, the panel drop and the edge rule's re-lay are **transitions**: each 
 ### 6.4 Panel drop
 
 - Dragging down from the ceiling opens the panel; dragging up on the open panel's header (the swatch row) closes it. The slider track never starts a drag, so it keeps its own pointer handling.
-- `dropFrame`: `transform-origin: 50% 0`, from `perspective(900px) rotateX(-80deg)` at opacity 0 (progress 0) to none at opacity 1 (progress 1). Closing plays the same frames backward, so collapsing is now animated too.
+- The ceiling swings down into the panel like a hatch; the two are never at rest on screen together. `dropFrame` starts from the ceiling's pose: at progress 0 the panel layer has the ceiling's tilt (`rotateX(-58deg)` in the ceiling's perspective, hinged at its edge) and the ceiling's size in its row, and at progress 1 it is flat, with no transform, over the ceiling's row and the grid region. During the transition only that layer shows: the ceiling is hidden as it starts, and the panel's contents fade in over the second half. Closing plays the same frames backward and ends with the ceiling back. The exact curve is tuned in `picker/transitions`.
 - A drag past the slop captures the pointer and swallows the click, as in [§5.1](#51-pointer-swipe), so the ceiling doesn't also toggle.
 
 ### 6.5 Re-lay
@@ -420,7 +423,7 @@ The requirements make this project a playground for front-end techniques; this i
 
 - Every control is a native `<button>` or `<input>`. Icon-only buttons (close, zoom, +) have `aria-label`s.
 - Patch grid: radiogroup with roving tabindex and `aria-checked` ([§4.4](#44-facegrid-and-patches)). The group's accessible description lists the keys from [§5.5](#55-keyboard). Only the marked patch is labelled with its `hsl()` value; the others have positional labels (**Deviation**, [§4.4](#44-facegrid-and-patches)).
-- Ceiling: `aria-expanded`. When the panel opens, focus moves to `DepthSlider`; when it closes, focus returns to the ceiling.
+- Ceiling: a plain button; the panel replaces it while open. When the panel opens, focus moves to `DepthSlider`; when it closes (Done or Escape), focus returns to the ceiling.
 - After a turn, a visually hidden `aria-live="polite"` region announces the new face ("_Slider: Hue. Grid: Lightness by Saturation._").
 - Focus order: close → ceiling → top strip → left strip → grid → right strip → bottom strip → zoom out → zoom in → confirm.
 - Text on colored surfaces uses `contrastInk`. Neutral text tokens meet 4.5:1 on their grounds.
@@ -448,11 +451,11 @@ The requirements make this project a playground for front-end techniques; this i
 **Component tests** (`@solidjs/testing-library`, jsdom), driven by user-level events:
 
 - `FaceGrid`: one Tab stop; arrows move `aria-checked` and `document.activeElement`; exactly one radio is always checked; an edge pick dispatches `reachEnd` after the double-click interval, and a double-click cancels it; Shift + Arrow dispatches a turn; clicking a patch picks `patchColor` of its position; only the marked patch has an `hsl()` label. A `MutationObserver` on the patches sees only the marked patch's `aria-label` change on a depth change, and changes on only the old and new marked patch on a mark move. jsdom doesn't evaluate `var()` or `calc()`, so painted colors are checked in Storybook (below).
-- `Ceiling` / `DepthPanel`: toggling `aria-expanded`, focus moving into the panel and back, `DepthSlider` reporting numbers.
+- `DepthControl` / `Ceiling` / `DepthPanel`: one or the other on screen (the hidden ceiling out of the accessibility tree, the covered grid region inert), focus moving into the panel and back (Done, Escape) but not stolen by a close from elsewhere, one gradient for the ceiling and the slider track, `DepthSlider` reporting numbers and its key steps.
 - `HslPicker`: confirm calls `onConfirm` with the rounded selection; cancel calls `onCancel`; double-click zooms. Controlled: a pick calls `onChange` but the selection mark moves only when `value` changes, and a new `value` from the parent moves it.
 - jsdom has no layout and no real pointer gestures, so drag and pinch recognition and the settle rule are covered by the pure `pointerGesture`, `pinchProgress` and `settle` tests, not by component tests.
 
-**Storybook** stories (with the a11y addon): `FaceGrid` on all six faces and at each zoom level, with a play function that compares a few patches' computed `background-color` (a real browser evaluates the CSS formula) against `toHex(patchColor(…))`, within one 8-bit step per channel; a selection at S = 0 and at S = 100; an S/L grid re-laid on 100 after an edge pick; `Ceiling` collapsed and expanded; `PickerFace` composed; `HslPicker` interactive; `PalettePage` empty and populated.
+**Storybook** stories (with the a11y addon): `FaceGrid` on all six faces and at each zoom level, with a play function that compares a few patches' computed `background-color` (a real browser evaluates the CSS formula) against `toHex(patchColor(…))`, within one 8-bit step per channel; a selection at S = 0 and at S = 100; an S/L grid re-laid on 100 after an edge pick; `Ceiling` on lightness and hue depth, in both schemes; `DepthControl` closed and open; `PickerFace` composed; `HslPicker` interactive; `PalettePage` empty and populated.
 
 ## 11. Open questions carried from requirements
 
