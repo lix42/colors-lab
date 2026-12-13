@@ -14,6 +14,8 @@
     "prepare": "vp config && panda codegen"
   },
   "dependencies": {
+    "@fontsource/ibm-plex-mono": "^5.3.2",
+    "@fontsource/ibm-plex-sans": "^5.3.1",
     "solid-js": "^1.9.17"
   },
   "devDependencies": {

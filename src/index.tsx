@@ -1,5 +1,6 @@
 /* @refresh reload */
 import "./index.css";
+import "./fonts";
 import { render } from "solid-js/web";
 import "solid-devtools";
 
