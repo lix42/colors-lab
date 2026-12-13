@@ -3,7 +3,7 @@ title: Theme, schemes and fonts
 status: done
 deps: [color/hsl]
 summary: Panda light/dark schemes, surface texture, fonts, theme.ts (screenScheme, tintedSurface)
-done: 2026-12-12
+done: "2026-12-12 #17"
 ---
 
 # Theme, schemes and fonts
