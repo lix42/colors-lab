@@ -3,7 +3,7 @@ title: Ceiling, DepthPanel and DepthSlider
 status: done
 deps: [cube/model, cube/reducer, picker/theme]
 summary: collapsed ceiling button, expanded panel with vertical depth slider, focus handling
-done: 2026-12-13
+done: "2026-12-13 #19"
 ---
 
 # Ceiling, DepthPanel and DepthSlider
