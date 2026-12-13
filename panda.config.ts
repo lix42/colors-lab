@@ -1,4 +1,11 @@
 import { defineConfig } from "@pandacss/dev";
+import { INK_ON_COLOR } from "./src/color/hsl";
+import { SCHEME_COLORS } from "./src/hsl/theme";
+
+// A picker scheme token: the light value by default, the dark one under `data-scheme="dark"`.
+const schemeToken = (key: keyof typeof SCHEME_COLORS.light) => ({
+  value: { base: SCHEME_COLORS.light[key], _schemeDark: SCHEME_COLORS.dark[key] },
+});
 
 export default defineConfig({
   // v2 no longer injects these implicitly; without them there are no default utilities, tokens or conditions
@@ -13,9 +20,39 @@ export default defineConfig({
   // Files to exclude
   exclude: [],
 
-  // Useful for theme customization
+  conditions: {
+    extend: {
+      // The picker root carries `data-scheme` (spec §7); semantic tokens declare their dark values
+      // on it, so the root and everything inside it pick them up.
+      schemeDark: "[data-scheme=dark] &",
+    },
+  },
+
   theme: {
-    extend: {},
+    extend: {
+      tokens: {
+        fonts: {
+          body: { value: "'IBM Plex Sans', ui-sans-serif, system-ui, sans-serif" },
+          mono: { value: "'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace" },
+        },
+      },
+      semanticTokens: {
+        colors: {
+          picker: {
+            ground: schemeToken("ground"),
+            surface: schemeToken("surface"),
+            ink: schemeToken("ink"),
+            muted: schemeToken("muted"),
+            line: schemeToken("line"),
+            // Text on patches, swatch and confirm button, chosen by `contrastInk`; the same in both schemes.
+            inkOnColor: {
+              dark: { value: INK_ON_COLOR.dark },
+              light: { value: INK_ON_COLOR.light },
+            },
+          },
+        },
+      },
+    },
   },
 
   // The output directory for your css system

@@ -31,8 +31,10 @@ Three layers, each depending only on the layers before it:
 ```
 src/
   color/
-    hsl.ts           Hsl type, normalize/round, toCss, toHex, relativeLuminance, INK_ON_COLOR, contrastInk
+    hsl.ts           Hsl type, normalize/round, toCss, toHex, hslToRgb, chroma, relativeLuminance, INK_ON_COLOR, contrastInk
+    rgb.ts           Rgb type, hexToRgb, rgbToHex, mixRgb, rgbLuminance, cieLightness, contrastRatio (sRGB helpers)
     hsl.test.ts
+    rgb.test.ts
   hsl/
     cube.ts          Variable, Face, START_FACE, turn(), variable metadata
     axis.ts          layLattice(), onLattice(), axisWindow(), edgeRelay(), axisStep(): patch values for one axis
@@ -40,11 +42,13 @@ src/
     state.ts         PickerState, PickerAction, pickerReducer()
     gestures.ts      pointerGesture(), pinchProgress(), velocity(), wheel gesture reducer
     motion.ts        turnFrame(), zoomFrame(), dropFrame(), relayFrame(), settle()
-    theme.ts         screenScheme(), tintedSurface()
+    theme.ts         SCHEME_COLORS, screenScheme(), tintedSurface()
     *.test.ts        one test file per module
   picker/
     HslPicker.tsx    public component; owns state; animation driver
     transition.ts    transition controller: tracked progress, triggered playback, settling
+    surface.ts       shared ground, surface and inkOnColor classes: tinted background, dot texture, scheme cross-fade
+    Theme.stories.tsx  both schemes and the tint across hues
     PickerFace.tsx   one face: ceiling, grid region, zoom control, hints
     Ceiling.tsx      collapsed perspective gradient (a button)
     DepthPanel.tsx   expanded panel: swatch + vertical DepthSlider
@@ -56,6 +60,7 @@ src/
   palette/
     PalettePage.tsx  landing page, + button, picker host
     storage.ts       palette persistence (pure parse/serialize + thin I/O)
+  fonts.ts           IBM Plex imports, shared by the app entry and Storybook
   App.tsx            renders PalettePage
 ```
 
@@ -75,11 +80,14 @@ normalizeHue(h: number): number;        // into [0, 360); exact for in-range hue
 roundHsl(c: Hsl): Hsl;                  // clamp s, l to [0, 100]; each to 0.1, half up in decimal (2.55 → 2.6); hue normalized before and after (359.96 → 0)
 toCss(c: Hsl): string;                  // "hsl(210 64% 56%)"
 toHex(c: Hsl): string;                  // "#478FD7", uppercase
+hslToRgb(c: Hsl): Rgb;                  // gamma-encoded sRGB, channels in [0, 1]
+chroma(c: Hsl): number;                 // HSL chroma s·(1 − |2l − 1|) in [0, 1]; weights the tint (§7)
 relativeLuminance(c: Hsl): number;      // WCAG, sRGB linearized; also used by theme.ts for CIE L*
 const INK_ON_COLOR = { dark: "#1A1A19", light: "#FFFFFF" } as const;
 contrastInk(c: Hsl): "dark" | "light";  // WCAG relative luminance; higher contrast ratio wins
 ```
 
+- The sRGB helpers (`hexToRgb`, `rgbToHex`, `mixRgb`, `rgbLuminance`, `cieLightness`, `contrastRatio`) live in `src/color/rgb.ts`, shared by `hsl.ts` and `theme.ts`.
 - `roundHsl` is the single place values are rounded. The reducer stores only rounded colors, so stored, displayed and returned values always agree (requirements: _Callback value_).
 - `contrastInk` returns a token name, not a hex color. Components map it to the scheme-independent `picker.inkOnColor.dark` and `picker.inkOnColor.light` tokens ([§7](#7-styling)), never to the scheme's `picker.ink`, and `contrastInk` compares against those exact colors. `INK_ON_COLOR` is the single source for them: `panda.config.ts` builds the two tokens from it rather than repeating the hex values.
 
@@ -362,7 +370,7 @@ Turn, zoom, the panel drop and the edge rule's re-lay are **transitions**: each 
 
 ## 7. Styling
 
-- **Tokens** (`panda.config.ts`, `theme.extend`): semantic color tokens for the picker's UI in two **schemes**, light and dark, switched by a `data-scheme` attribute on the picker root through a custom Panda condition. Font tokens `body` and `mono`.
+- **Tokens** (`panda.config.ts`, `theme.extend`): semantic color tokens for the picker's UI in two **schemes**, light and dark, switched by a `data-scheme` attribute on the picker root through a custom Panda condition, `_schemeDark` (`[data-scheme=dark] &`). Light is the base value, so the dark values are declared on the `[data-scheme=dark]` element and inherited inside it. The scheme colors come from `SCHEME_COLORS` in `src/hsl/theme.ts`, which `tintedSurface` and the contrast tests also read, so the hex values below are written once. Font tokens `body` and `mono`.
 
 | Token                     | Light scheme | Dark scheme | Use                                                                                           |
 | ------------------------- | ------------ | ----------- | --------------------------------------------------------------------------------------------- |
@@ -375,11 +383,11 @@ Turn, zoom, the panel drop and the edge rule's re-lay are **transitions**: each 
 | `picker.inkOnColor.light` | #FFFFFF      | #FFFFFF     | The same when `contrastInk` says light                                                        |
 
 - **Adaptive scheme** (**Proposed**): the face's colors range from near-white to near-black, so no single surface works. A pure `screenScheme(colors, previous)` in `src/hsl/theme.ts` takes the colors on screen (the grid's, from `faceColors`) and returns the scheme: **dark** when their mean lightness (CIE L\*) is above 55, **light** when below 45, otherwise the previous scheme. The 10-point band stops it flickering as the user moves through mid tones. It is a memo over the displayed state, so it follows every pick, move and depth step, and each committed turn or zoom; it never reads a transition's preview, so it doesn't change mid-transition.
-- **Tint**: `screenScheme` also returns a tint, the saturation-weighted circular mean of the on-screen hues. Its amount, up to 8%, grows with their mean saturation scaled by the mean's resultant length, so evenly spread hues (as on the starting 1× Hue axis) give no tint; below a resultant of 0.1 the tint is none. `tintedSurface(scheme, tint, amount)` mixes it into the ground and surface, and the results are passed as `--ground` and `--surface` (see Runtime colors). Ink, muted and line come from the scheme tokens alone, so text contrast doesn't depend on the tint.
-- **Scheme changes** cross-fade `background-color` and `color` over 300 ms, instantly under reduced motion.
-- **Texture** (**Proposed**): a dot pattern on the surface (face card and panel, not the ground), pitched at the patch spacing of 52 px so the dots sit in the gaps between patches, like graph paper. Each dot is 1.5 px in the scheme's ink at 7% opacity, so it follows the scheme. It is one static `radial-gradient` background with `background-size: 52px 52px`, offset by the grid's origin. It is dropped under `prefers-contrast: more`.
-- **Ink on colors**: text on a patch, swatch or confirm button picks `picker.inkOnColor.dark` or `.light` with `contrastInk`; text on the surface uses the scheme's ink. The two `picker.inkOnColor` tokens are built from `INK_ON_COLOR` ([§3.1](#31-color-types-and-conversions)).
-- **Fonts** (**Proposed**): IBM Plex Sans and IBM Plex Mono via the `@fontsource/ibm-plex-sans` and `@fontsource/ibm-plex-mono` dependencies, imported in `src/index.tsx`. They are self-hosted, versioned and work offline, unlike a Google Fonts link.
+- **Tint**: `screenScheme` also returns a tint `{ hue, amount }`, the circular mean of the on-screen hues weighted by HSL chroma, `s · (1 − |2l − 1|)`. Its amount, up to 8%, is the mean chroma scaled by the mean's resultant length (`8% · |Σ cᵢ·uᵢ| / n`), so evenly spread hues (as on the starting 1× Hue axis) give no tint; below a resultant of 0.1 the tint is none. Weighting by chroma rather than saturation is a **Deviation** (raised in `picker/theme`): near black and white a color can have S = 100 and still look gray, and saturation weighting would tint the surface toward a hue nobody sees. `tintedSurface(scheme, tint)` returns `{ ground, surface }`: the scheme's ground and surface mixed in sRGB (like `color-mix(in srgb, …)`) toward `hsl(tint 100% 50%)` by the tint's amount, as hex. They are passed as `--ground` and `--surface` (see Runtime colors). Computing them in JS means the contrast tests check exactly the colors painted. Ink, muted and line come from the scheme tokens alone, so text contrast doesn't depend on the tint; at full tint the worst case is 4.85:1 (light, muted on ground, blue) and 5.08:1 (dark, muted on surface, yellow).
+- **Scheme changes** cross-fade `background-color` and `color` over 300 ms, instantly under reduced motion. `src/picker/surface.ts` exports the `ground` and `surface` classes that carry this, the tinted backgrounds (falling back to the untinted tokens when `--ground` / `--surface` aren't set) and the texture; components compose them with `cx`.
+- **Texture** (**Proposed**): a dot pattern on the surface (face card and panel, not the ground), pitched at the patch spacing of 52 px so the dots sit in the gaps between patches, like graph paper. Each dot is 1.5 px in the scheme's ink at 7% opacity, so it follows the scheme. It is one static `radial-gradient` background with `background-size: 52px 52px`, a dot at the center of each tile, offset by `--texture-origin` (a `background-position`) from the grid's origin. It is dropped under `prefers-contrast: more`.
+- **Ink on colors**: text on a patch, swatch or confirm button picks `picker.inkOnColor.dark` or `.light` with `contrastInk`, through the `inkOnColor[contrastInk(c)]` class map in `src/picker/surface.ts`; text on the surface uses the scheme's ink. The two `picker.inkOnColor` tokens are built from `INK_ON_COLOR` ([§3.1](#31-color-types-and-conversions)).
+- **Fonts** (**Proposed**): IBM Plex Sans (400, 500, 600) and IBM Plex Mono (400, 500) via the `@fontsource/ibm-plex-sans` and `@fontsource/ibm-plex-mono` dependencies, imported in `src/fonts.ts`, which both `src/index.tsx` and `.storybook/preview.ts` import. They are self-hosted, versioned and work offline, unlike a Google Fonts link.
 - **Runtime colors**: Panda extracts styles at build time, so per-selection values are passed as CSS custom properties on the element's `style` and consumed by static styles: `style={{ "--selection-color": toCss(c) }}` with `css({ bg: "var(--selection-color)" })`. The same applies to `--ceiling-gradient`, `--marker-top`, `--track-gradient`, `--ground`, `--surface`, `--face-width` and `--face-height`. No runtime value is ever interpolated into `css()`. Patch and peek-strip colors are the exception: CSS computes them ([§7.1](#71-patch-colors-in-css)).
 - **Recipes**: colocated `sva` (PickerFace, DepthPanel) and `cva` (patch selection mark, peek strip orientation), not config recipes. They are single-use and read best next to their components.
 
@@ -428,14 +436,14 @@ The requirements make this project a playground for front-end techniques; this i
 
 **Unit tests (Vitest)** for every `src/color/` and `src/hsl/` module and `palette/storage.ts`. Key cases:
 
-- `color`: rounding at 0.05 boundaries; `359.96 → 0`; hex for known colors; `relativeLuminance` of black, white and mid gray; `contrastInk` against known WCAG pairs.
+- `color`: rounding at 0.05 boundaries; `359.96 → 0`; hex for known colors; `relativeLuminance` of black, white and mid gray; `contrastInk` against known WCAG pairs; `chroma` across lightness; `mixRgb` endpoints and midpoint; `cieLightness` at 0, 1, L* 50 and below its linear threshold; `contrastRatio` of black on white.
 - `cube`: the six-face loop; `turn` twice returns the original; every direction maps to the right axis.
 - `axis`: `layLattice` runs hue through the selection at the nominal step; S/L run through the selection and one end with `step ≤ d₀` (S 64 at 1×: 0, 21.3, 42.7, 64, 85.3), and a selection on the nominal grid gives the nominal grid back (`[0, 25, 50, 75, 100]` and the 7-value equivalent); the end choice (an end closer than `d₀/2` never anchors, then an end the laid window shows, then the larger step, ties to 0) and a forced `end`; `onLattice` rejects an S/L end that isn't a lattice value; `edgeRelay` doesn't fire when the end is a lattice value one step past the edge (stored 8.3 on a step of 8.33) or closer than `d₀/2` to the selection; windows at the S/L ends stay inside 0–100; hue wraps (selection 350° at 1×); `onLattice` after rounding, including a value ending in 5 in the hundredths (S 18.75 stored as 18.8); no drift at zoom 4; a `selected` outside the window from `center` re-centers on it; `normalizeHue(first + i · step)` matches `values[i]` after rounding the way `roundHsl` rounds the channel (not with exact equality: the sums differ in the last bits), including across the hue wrap; other patch counts (n = 3, 4 and 9), where an even n puts the center one patch past the middle.
 - `face`: selection mark placement, top row is the y maximum, peek strip definitions, ceiling stops max-first. `patchColor(faceLayout(…).params, col, row)` equals the test file's reference grid (built from `axisWindow` directly) at every cell, for all six faces, every zoom level, selections at S/L 0 and 100 and hue windows across 0/360; the same for each peek strip against its `axisWindow` definition. `faceVars` returns all nine properties; `patchBackground(2, 3)` matches a snapshot.
 - `state`: every action; turn collapses the panel; zoom clamps; `move` scrolls the window at its edges and stops at S/L 0 and 100; a patch `pick` never moves the window, and an off-lattice one is re-laid; a host value on the lattice but off the window keeps the window it shows; `turn` and `zoom` re-center it; stored values are always rounded; `pick` and `move` keep the lattice except through the edge rule, `turn` and `zoom` lay it from the selection; the edge rule: a `move` onto an edge patch less than a step from an S/L end lays the lattice on that end, a `move` past the last lattice value lands on an end that isn't a patch, `reachEnd` does the same after a pick, returns the same object when the end is a whole step or more away, and does nothing once a turn, zoom, move or other pick changed the grid.
 - `gestures`: slop and axis lock; dragging back holds at 0; a second pointer turns a gesture into a pinch for good, and `pointercancel` ends it; `pinchProgress` is log2, re-anchors at each level and locks its direction past ±0.1; `velocity` over the 100 ms window; wheel gestures (one action per burst, the 150 ms reset, Shift with `dx` only, Ctrl + wheel zooms).
 - `motion`: frames at progress 0 and 1 match the resting states; `settle` at 0.5 and for flings both ways; the zoom rubber band never commits.
-- `theme`: scheme thresholds and the hysteresis band; circular hue mean across 0/360; grays and evenly spread hues give no tint; ink and muted keep 4.5:1 on the tinted surface for every hue in 15° steps, in both schemes, at full tint.
+- `theme`: scheme thresholds and the hysteresis band; circular hue mean across 0/360; chroma weighting, so near-black and near-white colors barely tint; grays and evenly spread hues give no tint; ink and muted keep 4.5:1 on the tinted surface for every hue in 15° steps, in both schemes, at full tint.
 
 **Component tests** (`@solidjs/testing-library`, jsdom), driven by user-level events:
 
@@ -456,6 +464,7 @@ The requirements make this project a playground for front-end techniques; this i
 | Keyboard turning          | **Proposed**: Shift + Arrow within the grid ([§5.5](#55-keyboard)).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | Persistence               | **Proposed**: `localStorage` with a versioned key ([§9](#9-state-and-persistence)).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | Desktop layout            | **Open**: the phone layout centered at `max-width: 430px` to start. The 5 × 7 grid suits the phone prototype but may not suit a desktop view, so the grid size is to be revisited ([§3.4](#34-grid-lattice-window-and-zoom)), including whether it is fixed at mount or follows the viewport.                                                                                                                                                                                                                                                                                                                                                   |
+| Tint weight               | **Deviation**: the tint is weighted by HSL chroma, not saturation, so near-black and near-white colors (S = 100 but gray to the eye) barely tint the surface ([§7](#7-styling)). Raised in `picker/theme`.                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | Fonts                     | **Proposed**: `@fontsource` packages ([§7](#7-styling)). Raised by this spec.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | Surface texture           | **Proposed**: a dot grid at the patch spacing ([§7](#7-styling)). Alternatives are film grain (an SVG noise filter) or fine ruled lines. Raised in review.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | Patch labels              | **Deviation**: only the marked patch is labelled with its `hsl()` value; the others have positional labels, so no label changes per patch ([§4.4](#44-facegrid-and-patches)). Raised in review.                                                                                                                                                                                                                                                                                                                                                                                                                                                 |

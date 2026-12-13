@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vite-plus/test";
-import { contrastInk, normalizeHue, relativeLuminance, roundHsl, toCss, toHex } from "./hsl";
+import {
+  chroma,
+  contrastInk,
+  normalizeHue,
+  relativeLuminance,
+  roundHsl,
+  toCss,
+  toHex,
+} from "./hsl";
 
 describe("normalizeHue", () => {
   it.each([
@@ -90,5 +98,17 @@ describe("contrastInk", () => {
     ["mid gray", { h: 0, s: 0, l: 50 }, "dark"],
   ])("picks %s ink on %s", (_name, c, expected) => {
     expect(contrastInk(c)).toBe(expected);
+  });
+});
+
+describe("chroma", () => {
+  it.each([
+    [{ h: 0, s: 100, l: 50 }, 1],
+    [{ h: 0, s: 50, l: 50 }, 0.5],
+    [{ h: 0, s: 100, l: 2 }, 0.04],
+    [{ h: 0, s: 100, l: 98 }, 0.04],
+    [{ h: 0, s: 0, l: 50 }, 0],
+  ])("%o → %d", (c, expected) => {
+    expect(chroma(c)).toBeCloseTo(expected, 12);
   });
 });

@@ -1,7 +1,7 @@
+import { contrastRatio, hexToRgb, type Rgb, rgbLuminance, rgbToHex } from "./rgb";
+
 /** h in [0, 360), s and l in [0, 100]. */
 export type Hsl = { h: number; s: number; l: number };
-
-type Rgb = { r: number; g: number; b: number }; // channels in [0, 1]
 
 /** Text colors used on top of arbitrary colors; the single source for the `picker.inkOnColor` tokens. */
 export const INK_ON_COLOR = { dark: "#1A1A19", light: "#FFFFFF" } as const;
@@ -41,7 +41,11 @@ export const roundChannel = (channel: keyof Hsl, value: number): number =>
 /** `"hsl(210 64% 56%)"`. Prints values as given; pass a rounded color for clean output. */
 export const toCss = (c: Hsl): string => `hsl(${c.h} ${c.s}% ${c.l}%)`;
 
-const hslToRgb = ({ h, s, l }: Hsl): Rgb => {
+/** HSL chroma in [0, 1]: how colorful `c` looks, unlike S, which can be 100 near black and white. */
+export const chroma = ({ s, l }: Hsl): number => (s / 100) * (1 - Math.abs((2 * l) / 100 - 1));
+
+/** Gamma-encoded sRGB of `c`; any hue (wrapped), s and l assumed in range. */
+export const hslToRgb = ({ h, s, l }: Hsl): Rgb => {
   const sat = s / 100;
   const light = l / 100;
   const a = sat * Math.min(light, 1 - light);
@@ -52,31 +56,11 @@ const hslToRgb = ({ h, s, l }: Hsl): Rgb => {
   return { r: channel(0), g: channel(8), b: channel(4) };
 };
 
-const hexToRgb = (hex: string): Rgb => {
-  const n = Number.parseInt(hex.slice(1), 16);
-  return { r: ((n >> 16) & 0xff) / 255, g: ((n >> 8) & 0xff) / 255, b: (n & 0xff) / 255 };
-};
-
 /** `"#478FD7"`, uppercase. */
-export const toHex = (c: Hsl): string => {
-  const { r, g, b } = hslToRgb(c);
-  const byte = (x: number) =>
-    Math.round(x * 255)
-      .toString(16)
-      .padStart(2, "0");
-  return `#${byte(r)}${byte(g)}${byte(b)}`.toUpperCase();
-};
-
-const linearize = (x: number): number => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4);
-
-const rgbLuminance = ({ r, g, b }: Rgb): number =>
-  0.2126 * linearize(r) + 0.7152 * linearize(g) + 0.0722 * linearize(b);
+export const toHex = (c: Hsl): string => rgbToHex(hslToRgb(c));
 
 /** WCAG relative luminance in [0, 1]. */
 export const relativeLuminance = (c: Hsl): number => rgbLuminance(hslToRgb(c));
-
-const contrastRatio = (a: number, b: number): number =>
-  (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 
 const INK_LUMINANCE = {
   dark: rgbLuminance(hexToRgb(INK_ON_COLOR.dark)),
