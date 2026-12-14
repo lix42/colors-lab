@@ -1,0 +1,80 @@
+import type { Component } from "solid-js";
+import { css, cx } from "../../styled-system/css";
+import type { Hsl } from "../color/hsl";
+import type { Face } from "../hsl/cube";
+import { depthLabel, markerTop } from "../hsl/depth";
+import { focusRing } from "./surface";
+
+export type CeilingProps = {
+  face: Face;
+  selection: Hsl;
+  /** `depthGradient(ceilingStops(face, selection))`: the depth range, max at the top. */
+  gradient: string;
+  onOpen: () => void;
+  ref?: (el: HTMLButtonElement) => void;
+};
+
+const buttonClass = css({
+  display: "block",
+  w: "full",
+  h: "12",
+  p: "0",
+  bg: "transparent",
+  border: "none",
+  cursor: "pointer",
+  // the 3D tilt is drawn inside a flat box, so the focus ring stays a plain rectangle
+  perspective: "300px",
+  perspectiveOrigin: "50% 100%",
+  rounded: "md",
+});
+
+// A ceiling seen from below: the strip tilts toward the viewer around its bottom edge (spec §4.3).
+const plane = css({
+  position: "relative",
+  display: "block",
+  w: "72%",
+  h: "full",
+  mx: "auto",
+  transformOrigin: "50% 100%",
+  transform: "rotateX(-58deg)",
+  bgImage: "var(--ceiling-gradient)",
+  borderWidth: "1px",
+  borderColor: "picker.line",
+});
+
+const marker = css({
+  position: "absolute",
+  insetInline: "0",
+  top: "var(--marker-top)",
+  h: "2px",
+  mt: "-1px",
+  // dark with a white halo, like the slider thumb: it reads on any part of the gradient
+  bgColor: "picker.inkOnColor.dark",
+  boxShadow: "0 0 0 1px token(colors.picker.inkOnColor.light)",
+});
+
+/**
+ * The depth variable's collapsed control: a tilted gradient button that opens the slider panel.
+ * The panel covers it while open (spec §4.3), so it has no expanded state of its own.
+ */
+export const Ceiling: Component<CeilingProps> = (props) => {
+  const value = () => props.selection[props.face.depth];
+
+  return (
+    <button
+      ref={props.ref}
+      type="button"
+      class={cx(buttonClass, focusRing)}
+      aria-label={`${depthLabel(props.face.depth, value())}. Open slider`}
+      onClick={() => props.onOpen()}
+      style={{
+        "--ceiling-gradient": props.gradient,
+        "--marker-top": markerTop(props.face.depth, value()),
+      }}
+    >
+      <span class={plane} aria-hidden="true">
+        <span class={marker} />
+      </span>
+    </button>
+  );
+};

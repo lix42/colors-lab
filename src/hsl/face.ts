@@ -1,5 +1,6 @@
 import { type Hsl, roundHsl } from "../color/hsl";
-import { type Face, type Variable, VARIABLES } from "./cube";
+import type { Face, Variable } from "./cube";
+import { depthMax } from "./depth";
 import {
   type AxisLattice,
   type AxisWindow,
@@ -119,7 +120,7 @@ export const peekStrips = (
 
 /** `count` evenly spaced depth values over the full range, max first (hue: 359.9 to 0). */
 export const ceilingStops = (face: Face, selection: Hsl, count = 13): Hsl[] => {
-  const max = VARIABLES[face.depth].wraps ? 359.9 : VARIABLES[face.depth].max;
+  const max = depthMax(face.depth);
   return Array.from({ length: count }, (_, i) =>
     roundHsl({
       ...selection,

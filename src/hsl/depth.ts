@@ -1,0 +1,56 @@
+import { type Hsl, roundChannel, toCss } from "../color/hsl";
+import { VARIABLES, type Variable } from "./cube";
+
+/** The depth range's top: 100 for S and L, 359.9 for hue, so every stored hue is reachable. */
+export const depthMax = (variable: Variable): number =>
+  VARIABLES[variable].wraps ? 359.9 : VARIABLES[variable].max;
+
+/** A depth value as the ceiling, panel label and slider's `aria-valuetext` show it: "56%", "210°". */
+export const formatDepth = (variable: Variable, value: number): string =>
+  `${roundChannel(variable, value)}${VARIABLES[variable].unit}`;
+
+/** The depth name and value, as the ceiling's and the panel's labels start: "Lightness 56%". */
+export const depthLabel = (variable: Variable, value: number): string =>
+  `${VARIABLES[variable].name} ${formatDepth(variable, value)}`;
+
+/** The ceiling and slider-track gradient from `ceilingStops` (max first, so max is at the top). */
+export const depthGradient = (stops: Hsl[]): string =>
+  `linear-gradient(to bottom, ${stops.map(toCss).join(", ")})`;
+
+/** The marker's offset from the top of the depth gradient, as a CSS percentage. */
+export const markerTop = (variable: Variable, value: number): string => {
+  const max = depthMax(variable);
+  // rounded to 0.01%, well under a pixel, so the custom property stays readable
+  const top = Math.round(((max - value) / max) * 10000) / 100;
+  return `${Math.min(100, Math.max(0, top))}%`;
+};
+
+const STEP_KEYS: Record<string, { sign: 1 | -1; page: boolean }> = {
+  ArrowUp: { sign: 1, page: false },
+  ArrowRight: { sign: 1, page: false },
+  ArrowDown: { sign: -1, page: false },
+  ArrowLeft: { sign: -1, page: false },
+  PageUp: { sign: 1, page: true },
+  PageDown: { sign: -1, page: true },
+};
+
+/**
+ * The depth slider's key steps (spec §4.3): arrows go to the next whole number in their
+ * direction, Shift + arrow and Page Up/Down to the next multiple of 10, clamped to 0…max (no
+ * hue wrap). Returns null for keys it doesn't handle, so Home and End keep their native behavior.
+ */
+export const stepDepth = (
+  value: number,
+  key: string,
+  shift: boolean,
+  max: number,
+): number | null => {
+  const step = STEP_KEYS[key];
+  if (!step) return null;
+  // in tenths, the stored precision, so 56.3 is exactly 563 and float noise can't skip a step
+  const size = step.page || shift ? 100 : 10;
+  const tenths = Math.round(value * 10);
+  const next =
+    step.sign > 0 ? (Math.floor(tenths / size) + 1) * size : (Math.ceil(tenths / size) - 1) * size;
+  return Math.min(Math.round(max * 10), Math.max(0, next)) / 10;
+};

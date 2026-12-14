@@ -67,7 +67,7 @@ Starting face: depth = Lightness, x = Hue, y = Saturation.
 
 - **Collapsed:** the slider is drawn as a ceiling — a gradient panel tilted back in perspective (wider at the near/top edge, narrower where it meets the grid). The gradient runs through the depth variable's **full range** with the other two variables held at the selection, maximum at the near edge. A line marks the current depth value. The depth variable's name and value are labelled above it.
 - **On tap:** the ceiling swings down like a hatch into an expanded panel over the grid, containing a large swatch of the selected color (with its `hsl()` and hex values) and a **vertical** slider for the depth variable (maximum at the top, matching the ceiling). The swatch and the grid behind update live while dragging.
-- **Closing:** a Done button, tapping the ceiling again, or turning the cube collapses it.
+- **Closing:** a Done button, Escape, or turning the cube collapses it, and the panel swings back up into the ceiling. The ceiling and the panel are never on screen together: the panel takes the ceiling's place.
 - **Not zoomed.** The ceiling and the vertical slider always span the depth variable's full range, whatever the zoom level. They are the coarse control; fine-tuning a variable means turning the cube so it lies on a grid axis and zooming there.
 
 ## Zoom (fine-tuning)
@@ -92,7 +92,7 @@ Starting face: depth = Lightness, x = Hue, y = Saturation.
 
 ## Accessibility and motion
 
-- All controls are real buttons and inputs, reachable by keyboard: the patch grid, peek strips (labelled with the turn they perform), ceiling (with `aria-expanded`), zoom buttons, the vertical slider (with `aria-valuetext`).
+- All controls are real buttons and inputs, reachable by keyboard: the patch grid, peek strips (labelled with the turn they perform), ceiling (a button that opens the panel; focus moves into the panel and back to the ceiling), zoom buttons, the vertical slider (with `aria-valuetext`).
 - **The patch grid is one single-choice control**, not a set of separate buttons: it is a single Tab stop, arrow keys move the selection between patches (stopping at the grid edges), and the selected patch is announced as checked. Each patch is labelled with its `hsl()` value. The exact ARIA pattern (radio group or grid) is a design-spec decision.
 - Text on colored surfaces (the confirm button, the swatch) chooses dark or light ink by contrast.
 - Turn, drop and zoom animations are disabled under `prefers-reduced-motion`.

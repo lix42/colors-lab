@@ -38,3 +38,8 @@ export const inkOnColor: Record<keyof typeof INK_ON_COLOR, string> = {
   dark: css({ color: "picker.inkOnColor.dark" }),
   light: css({ color: "picker.inkOnColor.light" }),
 };
+
+/** The picker's keyboard focus ring, for its buttons. */
+export const focusRing = css({
+  _focusVisible: { outline: "2px solid", outlineColor: "picker.ink", outlineOffset: "2px" },
+});
