@@ -3,7 +3,7 @@ title: FaceGrid
 status: done
 deps: [cube/model, cube/reducer, picker/theme]
 summary: "patch radiogroup (5 x 7 to start): colors computed in CSS, roving focus, keyboard, selection mark on aria-checked, labels only on the marked patch, stories"
-done: 2026-12-14
+done: "2026-12-14 #20"
 ---
 
 # FaceGrid
