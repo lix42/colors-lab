@@ -17,6 +17,12 @@ the narrative beside it. Append entries (`tasks log <id> "…"`); don't rewrite 
   shared keyboard focus style for picker buttons. `DepthControl` (ceiling +
   panel + the grid region as children) is the unit PickerFace uses; mount it
   rather than `Ceiling` / `DepthPanel` directly.
+- **face-grid:** `FaceGrid`'s `dispatch` must return the state the action left
+  (the edge rule's `reachEnd` needs it). New pure helpers other components can
+  use: `initialPickerState(initial, face, zoom)`, `reachesEnd`,
+  `gridKeyAction(event)` (null with Ctrl/Meta/Alt) in `state.ts`;
+  `patchIndex` / `patchPosition` in `face.ts`; `gridLabel` in `depth.ts`. The
+  surface texture's 52 px pitch assumes 48 px patches plus a 4 px gap.
 
 ## theme
 
@@ -35,12 +41,16 @@ the narrative beside it. Append entries (`tasks log <id> "…"`); don't rewrite 
 
 ## face-grid
 
-**Status:** not started
-**Updated:** 2026-10-20
+**Status:** done
+**Updated:** 2026-12-14
 
 - 2026-10-19: filed. Goal: 5 x 7 patch radiogroup: roving focus, keyboard, ring variants, stories
 - 2026-10-20: plan revised: the grid gets FaceParams, not colors; the container carries faceVars, each patch's patchBackground is written once (spec §7.1). Only the ringed patch has an hsl() label, others are positional (Deviation, spec §4.4); one createSelector drives ring, aria-checked, tabIndex and label.
 - 2026-10-20: plan revised after review: the ringed patch's label follows depth steps (a MutationObserver sees only that aria-label on a depth change); positional labels count from 1; the click reads props.params.
+- 2026-12-13: Started. Agreed plan: gridLabel(face, selection) in src/hsl/depth.ts; FaceGrid props { params, mark, label, dispatch } with dispatch typed (action) => PickerState (the state the action left), so an edge pick keeps it as reachEnd's after; the 300 ms edge timer is cleared by a new pick, dblclick or unmount (dblclick zoom stays in gesture-wiring); key description is a constant inside FaceGrid (aria-describedby); mark = 2px picker.ink outline offset 2px, focus-visible thickens it to 3px; focus follows the marked index when focus was in the grid; stories wired to the reducer with play functions comparing computed background-color to toHex(patchColor).
+- 2026-12-13: Implemented. src/hsl/depth.ts gains gridLabel. FaceGrid.tsx: radiogroup with faceVars on the container and patchBackground written once per patch (Index over 35 positions); one createSelector over the marked index drives aria-checked, tabIndex, the cva marked variant (2px picker.ink outline offset 2px, focus-visible 3px) and the label (marked: toCss(patchColor), others 'Column c, row r'); GRID_KEYS description via aria-describedby; keys: arrows move (Up = dy 1), Shift+Arrow turn toward the side the new face comes from, +/= and -/_ zoom; an edge pick keeps dispatch's returned state and dispatches reachEnd after EDGE_RELAY_DELAY (300 ms), cleared by dblclick, a later pick or unmount; focus follows the marked index when focus was in the grid. Panda resolved the template-literal gridTemplateColumns (repeat(GRID_COLUMNS, token(sizes.12))) with the imported constant — checked in the built CSS. Tests (13): labels, one Tab stop, paint via variables, pick, arrows/turn/zoom with focus, edge timer and its cancels (fake timers), MutationObserver on depth change and mark move. Stories (Default, SixFaces, ZoomLevels, SaturationEnds, EdgeRelay, DarkScheme) wired to the reducer; play functions compare computed background-color to patchColor within one 8-bit step. Browser: all 6 stories render, axe clean, edge re-lay moves the check from column 5 to 4, painted colors match (#478FD7 at the mark), arrows/Shift+Arrow/+ keep focus on the mark. Docs: spec §4.1 (dispatch returns the state), §4.4, §5.5, §10 and module layout; compose.md.
+- 2026-12-14: Simplify pass: key mapping moved to a pure gridKeyAction and the edge check to reachesEnd (state.ts, unit-tested; replaces the component's looser outer-ring isEdge, so no timer is armed where the rule can't apply); patchIndex/patchPosition in face.ts (used by faceColors, FaceGrid, stories, tests); initialPickerState takes an optional face and zoom (removes three hand-built laid-out states, incl. DepthControl.stories); the mark is styled with Panda _checked on aria-checked instead of a cva variant; backgrounds computed once per patch; story params via data-params and faceColors. Skipped: deriving the texture's 52 px pitch from the patch tokens (theme-level, outside this diff: peek-zoom/compose should keep patch 48 px + gap 4 px or move surface.ts to shared constants); composing focusRing (the outline is the mark, not just focus). Gates: vp check, vp test 2454, vp build, build-storybook; browser: mark 2px, focus-visible 3px, EdgeRelay story re-lays.
+- 2026-12-14: Done. Ship review (bugs opus, tests, conventions, types, docs; one re-review round): fixed — gridKeyAction ignores Ctrl/Meta/Alt so page zoom and history shortcuts stay the browser's (now takes the KeyboardEvent as GridKeyPress); a reachesEnd hue-wrap test that couldn't fail; key tests now assert preventDefault and focus following; stale 'selection-mark variants' wording. For compose: dispatch must return the state the action left; FaceGrid's label comes from gridLabel; GRID_KEYS is the grid's description. For peek-zoom/compose: the surface texture's 52 px pitch assumes 48 px patches + 4 px gap.
 
 ## depth-panel
 

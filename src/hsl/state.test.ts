@@ -4,22 +4,21 @@ import { layLattice, onLattice, windowCenter, type ZoomLevel } from "./axis";
 import { type Face, START_FACE } from "./cube";
 import { faceLayout, GRID_COLUMNS, GRID_ROWS, GRID_SIZE, layFaceLattice, patchColor } from "./face";
 import {
+  gridKeyAction,
+  type GridKeyPress,
   initialPickerState,
   type PickerAction,
   pickerReducer,
   type PickerState,
+  reachesEnd,
   syncLattice,
 } from "./state";
 
 const ZOOMS: ZoomLevel[] = [0, 1, 2, 3, 4];
 
 /** The state a turn or zoom leaves behind: `face` at `zoom`, laid from and centered on `selection`. */
-const laidOut = (selection: Hsl, face: Face = START_FACE, zoom: ZoomLevel = 0): PickerState => ({
-  ...initialPickerState(selection),
-  face,
-  zoom,
-  lattice: layFaceLattice(face, selection, zoom),
-});
+const laidOut = (selection: Hsl, face?: Face, zoom?: ZoomLevel): PickerState =>
+  initialPickerState(selection, face, zoom);
 
 /** S on x and L on y, so the S edge rule plays out on the 5 columns. */
 const S_ON_X: Face = { depth: "h", x: "s", y: "l" };
@@ -66,6 +65,14 @@ describe("initialPickerState", () => {
     expect(state.selection).toEqual({ h: 0, s: 64, l: 0 });
     expect(state.center).toEqual(state.selection);
     expect(state.lattice).toEqual(layFaceLattice(START_FACE, state.selection, 0));
+  });
+
+  it("starts on another face and zoom when given, laid and centered the same way", () => {
+    const state = initialPickerState({ h: 210, s: 64, l: 56 }, S_ON_X, 2);
+    expect(state.face).toBe(S_ON_X);
+    expect(state.zoom).toBe(2);
+    expect(state.center).toEqual(state.selection);
+    expect(state.lattice).toEqual(layFaceLattice(S_ON_X, state.selection, 2));
   });
 });
 
@@ -191,6 +198,67 @@ describe("reachEnd", () => {
     for (const next of later) {
       expect(pickerReducer(next, { type: "reachEnd", after: next })).not.toBe(next);
       expect(pickerReducer(next, { type: "reachEnd", after: picked })).toBe(next);
+    }
+  });
+});
+
+describe("reachesEnd", () => {
+  it("is true exactly when a reachEnd would re-lay the grid", () => {
+    const start = laidOut({ h: 210, s: 64, l: 56 }, S_ON_X);
+    const edge = pickerReducer(start, { type: "pick", color: { h: 210, s: 85.3, l: 56 } });
+    const middle = pickerReducer(start, { type: "pick", color: { h: 210, s: 42.7, l: 56 } });
+    const relaid = pickerReducer(edge, { type: "reachEnd", after: edge });
+    expect(reachesEnd(edge)).toBe(true);
+    expect(reachesEnd(middle)).toBe(false);
+    // the end is a patch now, so its edge pick has nothing left to re-lay
+    expect(
+      reachesEnd(pickerReducer(relaid, { type: "pick", color: { h: 210, s: 100, l: 56 } })),
+    ).toBe(false);
+    // hue wraps: never on its edge patches (START_FACE's x is hue: 66 … 354 through 210 at 1×)
+    const hueEdge = pickerReducer(initialPickerState(), {
+      type: "pick",
+      color: { h: 354, s: 64, l: 56 },
+    });
+    expect(markOf(hueEdge).col).toBe(GRID_COLUMNS - 1);
+    expect(reachesEnd(hueEdge)).toBe(false);
+  });
+});
+
+describe("gridKeyAction", () => {
+  const press = (key: string, mods: Partial<GridKeyPress> = {}) =>
+    gridKeyAction({ key, shiftKey: false, ctrlKey: false, metaKey: false, altKey: false, ...mods });
+
+  it.each([
+    ["ArrowLeft", false, { type: "move", dx: -1, dy: 0 }],
+    ["ArrowRight", false, { type: "move", dx: 1, dy: 0 }],
+    ["ArrowUp", false, { type: "move", dx: 0, dy: 1 }], // up is toward the top row, the maximum
+    ["ArrowDown", false, { type: "move", dx: 0, dy: -1 }],
+    ["ArrowLeft", true, { type: "turn", direction: "left" }],
+    ["ArrowRight", true, { type: "turn", direction: "right" }],
+    ["ArrowUp", true, { type: "turn", direction: "up" }],
+    ["ArrowDown", true, { type: "turn", direction: "down" }],
+    ["+", false, { type: "zoom", delta: 1 }],
+    ["=", false, { type: "zoom", delta: 1 }],
+    ["+", true, { type: "zoom", delta: 1 }],
+    ["-", false, { type: "zoom", delta: -1 }],
+    ["_", true, { type: "zoom", delta: -1 }],
+  ] as const)("%s (Shift %s) is %o", (key, shiftKey, action) => {
+    expect(press(key, { shiftKey })).toEqual(action);
+  });
+
+  it("is null for any other key", () => {
+    for (const key of ["a", "Enter", " ", "Home", "Tab", "Escape"]) {
+      expect(press(key)).toBeNull();
+      expect(press(key, { shiftKey: true })).toBeNull();
+    }
+  });
+
+  it("is null with Ctrl, Meta or Alt held, leaving page zoom and history to the browser", () => {
+    for (const mod of ["ctrlKey", "metaKey", "altKey"] as const) {
+      for (const key of ["=", "-", "+", "ArrowLeft", "ArrowUp"]) {
+        expect(press(key, { [mod]: true })).toBeNull();
+        expect(press(key, { [mod]: true, shiftKey: true })).toBeNull();
+      }
     }
   });
 });

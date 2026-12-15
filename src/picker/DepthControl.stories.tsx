@@ -3,7 +3,6 @@ import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import { css, cx } from "../../styled-system/css";
 import type { Hsl } from "../color/hsl";
 import { type Face, START_FACE } from "../hsl/cube";
-import { layFaceLattice } from "../hsl/face";
 import { initialPickerState, type PickerAction, pickerReducer } from "../hsl/state";
 import type { Scheme } from "../hsl/theme";
 import { DepthControl } from "./DepthControl";
@@ -16,11 +15,8 @@ type Args = { face: Face; initial: Hsl; scheme: Scheme; open: boolean };
 // Wired to the real reducer, as PickerFace will wire it. The dashed box stands in for the grid
 // region; the swing-down animation comes with picker/transitions.
 const Frame: Component<Args> = (props) => {
-  const start = initialPickerState(props.initial);
   const [state, setState] = createSignal({
-    ...start,
-    face: props.face,
-    lattice: layFaceLattice(props.face, start.selection, start.zoom),
+    ...initialPickerState(props.initial, props.face),
     expanded: props.open,
   });
   const dispatch = (action: PickerAction) => setState((s) => pickerReducer(s, action));
