@@ -11,6 +11,8 @@ import {
   GRID_ROWS,
   patchBackground,
   patchColor,
+  patchIndex,
+  patchPosition,
   peekStrips,
 } from "./face";
 import { axisWindow, laidWindow, layLattice, type ZoomLevel } from "./axis";
@@ -185,6 +187,19 @@ describe("faceLayout: selection mark", () => {
       expect(patchColor(params, mark.col, mark.row)).toEqual(sel);
     },
   );
+});
+
+describe("patchIndex and patchPosition", () => {
+  it("number the patches in reading order, top row first, and invert each other", () => {
+    expect(patchIndex({ col: 0, row: 0 })).toBe(0);
+    expect(patchIndex({ col: GRID_COLUMNS - 1, row: 0 })).toBe(GRID_COLUMNS - 1);
+    expect(patchIndex({ col: 0, row: 1 })).toBe(GRID_COLUMNS);
+    expect(patchPosition(GRID_COLUMNS * GRID_ROWS - 1)).toEqual({
+      col: GRID_COLUMNS - 1,
+      row: GRID_ROWS - 1,
+    });
+    for (let i = 0; i < GRID_COLUMNS * GRID_ROWS; i++) expect(patchIndex(patchPosition(i))).toBe(i);
+  });
 });
 
 describe("faceColors", () => {

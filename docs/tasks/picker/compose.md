@@ -19,7 +19,8 @@ Spec [§4.1–4.2](../../hsl-picker/design-spec.md#41-hslpicker-public-api-confi
 Files `src/picker/HslPicker.tsx`, `PickerFace.tsx`.
 
 - Props `{ value?, initialColor?, onChange?, onConfirm, onCancel }`. A single
-  `view()` (state with the displayed selection) feeds dispatch and the memoized
+  `view()` (state with the displayed selection) feeds dispatch (which returns the
+  state it left: `FaceGrid` hands a pick's to `reachEnd`) and the memoized
   `faceLayout` / `peekStrips` (`DepthControl` memoizes `ceilingStops` itself); the grid and strips get
   `FaceParams`, never color lists (spec §7.1). In controlled mode a pick only
   calls `onChange`. For each grid axis whose stored lattice doesn't hold the

@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vite-plus/test";
-import { depthGradient, depthLabel, depthMax, formatDepth, markerTop, stepDepth } from "./depth";
+import {
+  depthGradient,
+  depthLabel,
+  depthMax,
+  formatDepth,
+  gridLabel,
+  markerTop,
+  stepDepth,
+} from "./depth";
 
 describe("depthMax", () => {
   it("is 100 for S and L and 359.9 for hue", () => {
@@ -30,6 +38,17 @@ describe("depthLabel", () => {
     ["h", 210, "Hue 210°"],
   ] as const)("%s %s → %s", (variable, value, text) => {
     expect(depthLabel(variable, value)).toBe(text);
+  });
+});
+
+describe("gridLabel", () => {
+  it("names x by y at the depth", () => {
+    expect(gridLabel({ depth: "l", x: "h", y: "s" }, { h: 210, s: 64, l: 56 })).toBe(
+      "Hue by Saturation at Lightness 56%",
+    );
+    expect(gridLabel({ depth: "h", x: "s", y: "l" }, { h: 210.3, s: 64, l: 56 })).toBe(
+      "Saturation by Lightness at Hue 210.3°",
+    );
   });
 });
 

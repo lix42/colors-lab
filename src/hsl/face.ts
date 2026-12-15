@@ -80,11 +80,21 @@ const at = (a: Affine, col: number, row: number): number =>
 export const patchColor = (params: FaceParams, col: number, row: number): Hsl =>
   roundHsl({ h: at(params.h, col, row), s: at(params.s, col, row), l: at(params.l, col, row) });
 
+/** A patch's index in reading order: the top row first, left to right. */
+export const patchIndex = ({ col, row }: SelectionMark): number => row * GRID_COLUMNS + col;
+
+/** The patch at reading-order index `i`; the inverse of `patchIndex`. */
+export const patchPosition = (i: number): SelectionMark => ({
+  col: i % GRID_COLUMNS,
+  row: Math.floor(i / GRID_COLUMNS),
+});
+
 /** All GRID_ROWS × GRID_COLUMNS patch colors, top row first; `screenScheme`'s input, not for rendering. */
 export const faceColors = (params: FaceParams): Hsl[] =>
-  Array.from({ length: GRID_ROWS * GRID_COLUMNS }, (_, i) =>
-    patchColor(params, i % GRID_COLUMNS, Math.floor(i / GRID_COLUMNS)),
-  );
+  Array.from({ length: GRID_ROWS * GRID_COLUMNS }, (_, i) => {
+    const { col, row } = patchPosition(i);
+    return patchColor(params, col, row);
+  });
 
 /**
  * The edge of the face each turn would show. A turn lays the lattice from the selection and

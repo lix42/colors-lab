@@ -85,9 +85,16 @@ const withAxis = (
   };
 };
 
-/** START_FACE, zoom 0, collapsed; the initial color rounded, the lattice laid and centered on it. */
-export const initialPickerState = (initial?: Hsl): PickerState => ({
-  ...laidOut(roundHsl(initial ?? DEFAULT_COLOR), START_FACE, 0),
+/**
+ * Collapsed, on START_FACE at zoom 0 unless given; the initial color rounded, the lattice laid and
+ * centered on it.
+ */
+export const initialPickerState = (
+  initial?: Hsl,
+  face: Face = START_FACE,
+  zoom: ZoomLevel = 0,
+): PickerState => ({
+  ...laidOut(roundHsl(initial ?? DEFAULT_COLOR), face, zoom),
   expanded: false,
 });
 
@@ -127,6 +134,47 @@ const reachEnd = (state: PickerState): PickerState =>
     );
     return relay ? withAxis(next, axis, relay.lattice, relay.center) : next;
   }, state);
+
+/** Whether the edge rule applies to `state`: a `reachEnd` on it would re-lay the grid. */
+export const reachesEnd = (state: PickerState): boolean => reachEnd(state) !== state;
+
+const ARROWS: Record<string, { dx: -1 | 0 | 1; dy: -1 | 0 | 1; turn: TurnDirection }> = {
+  ArrowLeft: { dx: -1, dy: 0, turn: "left" },
+  ArrowRight: { dx: 1, dy: 0, turn: "right" },
+  ArrowUp: { dx: 0, dy: 1, turn: "up" },
+  ArrowDown: { dx: 0, dy: -1, turn: "down" },
+};
+
+// `=` and `_` share keys with `+` and `-`, so Shift doesn't matter.
+const ZOOM_KEYS: Record<string, 1 | -1> = { "+": 1, "=": 1, "-": -1, _: -1 };
+
+/** The parts of a key press `gridKeyAction` reads; a `KeyboardEvent` is one. */
+export type GridKeyPress = Pick<
+  KeyboardEvent,
+  "key" | "shiftKey" | "ctrlKey" | "metaKey" | "altKey"
+>;
+
+/**
+ * The grid's keys (spec §5.5): an arrow moves one patch (up is +1, toward the top row), Shift plus
+ * an arrow turns toward the side the new face comes from, `+` and `-` zoom. Null for any other key,
+ * and with Ctrl, Meta or Alt held, so page zoom and history shortcuts stay the browser's.
+ */
+export const gridKeyAction = ({
+  key,
+  shiftKey,
+  ctrlKey,
+  metaKey,
+  altKey,
+}: GridKeyPress): PickerAction | null => {
+  if (ctrlKey || metaKey || altKey) return null;
+  const zoom = ZOOM_KEYS[key];
+  if (zoom) return { type: "zoom", delta: zoom };
+  const arrow = ARROWS[key];
+  if (!arrow) return null;
+  return shiftKey
+    ? { type: "turn", direction: arrow.turn }
+    : { type: "move", dx: arrow.dx, dy: arrow.dy };
+};
 
 /** Arrow keys: one patch per axis, scrolling at the window's edge; the same object if both stop. */
 const move = (state: PickerState, dx: -1 | 0 | 1, dy: -1 | 0 | 1): PickerState =>

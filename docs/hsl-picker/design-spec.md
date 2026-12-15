@@ -38,12 +38,12 @@ src/
   hsl/
     cube.ts          Variable, Face, START_FACE, turn(), variable metadata
     axis.ts          layLattice(), onLattice(), axisWindow(), edgeRelay(), axisStep(): patch values for one axis
-    face.ts          faceLayout(), patchColor(), faceColors(), peekStrips(), ceilingStops(), CSS formula strings
-    state.ts         PickerState, PickerAction, pickerReducer()
+    face.ts          faceLayout(), patchColor(), patchIndex()/patchPosition(), faceColors(), peekStrips(), ceilingStops(), CSS formula strings
+    state.ts         PickerState, PickerAction, pickerReducer(), reachesEnd(), gridKeyAction()
     gestures.ts      pointerGesture(), pinchProgress(), velocity(), wheel gesture reducer
     motion.ts        turnFrame(), zoomFrame(), dropFrame(), relayFrame(), settle()
     theme.ts         SCHEME_COLORS, screenScheme(), tintedSurface()
-    depth.ts         depthMax(), formatDepth(), depthLabel(), depthGradient(), markerTop(), stepDepth(): the depth control's pure helpers
+    depth.ts         depthMax(), formatDepth(), depthLabel(), gridLabel(), depthGradient(), markerTop(), stepDepth(): depth and grid labels, the depth control's pure helpers
     *.test.ts        one test file per module
   picker/
     HslPicker.tsx    public component; owns state; animation driver
@@ -207,7 +207,9 @@ type PickerAction =
   | { type: "toggleExpanded" }                        // ceiling click or drag, Done, Escape
   | { type: "move"; dx: -1 | 0 | 1; dy: -1 | 0 | 1 }; // arrow keys in the grid
 
-initialPickerState(initial?: Hsl): PickerState; // START_FACE, zoom 0, collapsed, lattice laid from the selection
+initialPickerState(initial?: Hsl, face?: Face, zoom?: ZoomLevel): PickerState; // START_FACE and zoom 0 unless given, collapsed, lattice laid from the selection
+reachesEnd(state: PickerState): boolean; // a reachEnd on this state would re-lay the grid
+gridKeyAction(press: GridKeyPress): PickerAction | null; // the grid keys of §5.5; null with Ctrl, Meta or Alt held
 syncLattice(state: PickerState): PickerState; // re-lays an axis whose lattice doesn't hold the selection; stores the window's actual center
 pickerReducer(state: PickerState, action: PickerAction): PickerState;
 ```
@@ -235,7 +237,7 @@ type HslPickerProps = {
 ```
 
 - Owns `const [state, setState] = createSignal(initialPickerState(props.value ?? props.initialColor))`. The displayed selection is `selection = () => (props.value !== undefined ? roundHsl(props.value) : state().selection)`.
-- `view = () => syncLattice({ ...state(), selection: selection() })` is the state as displayed. `syncLattice` (§3.6) re-lays any grid axis whose stored lattice doesn't hold the displayed selection and centers it there; on the other axes it stores the window's actual center. So a parent's `value` is always a patch, and the next pick or arrow doesn't move the grid. `view()` is a new object on every read, so `reachEnd`'s `after` is compared by value, not identity. `dispatch(a)` runs `pickerReducer(view(), a)`, stores the result, and calls `onChange` when the selection changed. In controlled mode the stored selection is ignored, so a pick shows only once the parent passes it back as `value`, and the parent can reject or adjust it.
+- `view = () => syncLattice({ ...state(), selection: selection() })` is the state as displayed. `syncLattice` (§3.6) re-lays any grid axis whose stored lattice doesn't hold the displayed selection and centers it there; on the other axes it stores the window's actual center. So a parent's `value` is always a patch, and the next pick or arrow doesn't move the grid. `view()` is a new object on every read, so `reachEnd`'s `after` is compared by value, not identity. `dispatch(a)` runs `pickerReducer(view(), a)`, stores the result, calls `onChange` when the selection changed, and returns the result: `FaceGrid` keeps the state a pick left as `reachEnd`'s `after`. In controlled mode the stored selection is ignored, so a pick shows only once the parent passes it back as `value`, and the parent can reject or adjust it.
 - Only the selection is controllable. The face, zoom and panel stay internal in both modes. The mode is fixed at mount by whether `value` is defined, as in React; switching later isn't supported.
 - Derived data (`faceLayout`, `peekStrips`, and `ceilingStops` inside `DepthControl`) are `createMemo`s over `view()`, so in controlled mode they follow the parent's `value`. None of them is a list of colors: the grid and strips get `FaceParams`, and the per-patch colors are computed by CSS ([§7.1](#71-patch-colors-in-css)).
 - Renders the header (close button, title), the current `PickerFace` (plus the target's during a turn, [§6.1](#61-transition-controller)), and the confirm button. The confirm button's background is the selection ([§7](#7-styling)) and its label is `toCss(selection)`.
@@ -256,16 +258,17 @@ Styles come from one `sva` slot recipe colocated in the file (slots: `root`, `de
 
 ### 4.4 `FaceGrid` and patches
 
-Props: `params: FaceParams`, `mark: SelectionMark`, the group's label and description, and `dispatch`. The grid never receives a list of colors.
+Props: `params: FaceParams`, `mark: SelectionMark`, the group's `label` (`gridLabel(face, selection)` in `depth.ts`) and `dispatch: (action) => PickerState`, which returns the state the action left. The grid never receives a list of colors. The group's description, the keys of [§5.5](#55-keyboard), is the same everywhere, so it is a constant inside `FaceGrid` (`GRID_KEYS`), linked by `aria-describedby`.
 
 - One container with `role="radiogroup"` and an `aria-label` such as "_Hue by Saturation at Lightness 56%_". Each patch is a `<button role="radio" aria-checked>`. (**Proposed**: radiogroup over the ARIA grid pattern. It conveys single selection directly; the 2D arrow keys are documented in the group's description.)
-- **No per-patch updates.** The `GRID_COLUMNS × GRID_ROWS` buttons are created once and their color is never written again. The container carries the nine `FaceParams` as custom properties; each patch's `background` is a CSS formula with its own column and row written in as literals ([§7.1](#71-patch-colors-in-css)). A depth drag, zoom, turn or window scroll changes the container's properties and, at most, the marked patch's label. Whether a patch is marked is one `createSelector` over the marked index, which drives the mark variant, `aria-checked`, `tabIndex` and which label a patch shows, so a mark move re-runs only the two patches it leaves and enters. The marked patch's label also reads `params`, so it follows a depth step; no other patch reads anything reactive.
+- **No per-patch updates.** The `GRID_COLUMNS × GRID_ROWS` buttons are created once and their color is never written again. The container carries the nine `FaceParams` as custom properties; each patch's `background` is a CSS formula with its own column and row written in as literals ([§7.1](#71-patch-colors-in-css)). A depth drag, zoom, turn or window scroll changes the container's properties and, at most, the marked patch's label. Whether a patch is marked is one `createSelector` over the marked index, which drives `aria-checked` (and through it the mark), `tabIndex` and which label a patch shows, so a mark move re-runs only the two patches it leaves and enters. The marked patch's label also reads `params`, so it follows a depth step; no other patch reads anything reactive.
 - **Patch labels** (**Deviation**: the requirements label every patch with its `hsl()` value): the marked patch is labelled `toCss(patchColor(params, col, row))`, the lattice value a pick there returns; every other patch keeps a fixed positional label, counted from 1 like the radiogroup's position (`Column ${col + 1}, row ${row + 1}`, so the top-left patch is "_Column 1, row 1_"). With the roving tabindex, keyboard focus only ever lands on the marked patch, so a user moving through the grid always hears a real value; reading other patches in a screen reader's browse mode gives their position, and the radiogroup adds "_3 of 35_" itself. A label for every patch would have to change on every depth step, which is exactly the per-patch update this design avoids; this way one label changes. A label that CSS computes (a hidden element with generated content, referenced by `aria-labelledby`) does not work: Chromium leaves `counter()` values out of the accessible name.
 - **Roving tabindex**: only the marked patch has `tabIndex=0`; the rest have `-1`. Tab enters and leaves the grid in one stop. Arrow keys move DOM focus to the newly marked patch (`.focus()` after the `move`), so screen readers announce the new selection.
 - **Always one checked**: the selection is always a patch, so exactly one radio is `aria-checked`: the marked patch, which also holds `tabIndex=0`.
-- **Picking**: a patch's click handler dispatches `pick` with `patchColor(props.params, col, row)`, read at click time, computing only its own color, and only when clicked. A pick on an edge patch also starts the edge-rule timer: after the double-click interval ([§5.3](#53-double-click)) the grid dispatches `reachEnd` with the state the pick left as `after`, unless a double-click arrived first.
+- **Picking**: a patch's click handler dispatches `pick` with `patchColor(props.params, col, row)`, read at click time, computing only its own color, and only when clicked. When the edge rule applies to the state the pick left (`reachesEnd`), the pick also starts the edge-rule timer: after the double-click interval ([§5.3](#53-double-click)) the grid dispatches `reachEnd` with the state the pick left (`dispatch`'s return value) as `after`. A `dblclick` on the grid, a later pick and unmounting clear it; the double-click's zoom itself comes from `useGestures` ([§5.3](#53-double-click)).
 - Rendered with `<Index>` over the `GRID_COLUMNS × GRID_ROWS` positions. The count is fixed while the picker is open, so `Index` creates each button once and keeps it, with its focus, for the life of the grid. Each button's `col` and `row` are fixed by its index.
-- Patch size is fixed at 48 px with a 4 px gap. The selection mark is a `cva` variant, `marked: true | false`, drawn as a solid outline.
+- **Focus follows the mark**: one effect on the marked index focuses the new marked patch whenever focus was in the grid, so arrows, turns, zooms and re-lays all keep focus on the selection; a mark moved from outside the grid doesn't pull focus in.
+- Patch size is fixed at 48 px with a 4 px gap. The selection mark is styled on `aria-checked` (Panda's `_checked`), so it can't disagree with the checked radio: a 2 px `picker.ink` outline offset 2 px. The marked patch is the only one that takes keyboard focus, so `:focus-visible` thickens the same outline to 3 px rather than adding a second ring.
 
 ### 4.5 `PeekStrip`
 
@@ -317,10 +320,10 @@ In the grid (**Proposed**, resolving the requirements' _Keyboard turning_ questi
 | ------------- | -------------------------------------------------------------- |
 | Arrow keys    | `move` to the neighbouring patch (scrolls at edges)            |
 | Shift + Arrow | `turn` in that direction                                       |
-| `+` / `-`     | `zoom` in / out                                                |
+| `+` / `-`     | `zoom` in / out (`=` and `_` too, so Shift doesn't matter)     |
 | Enter / Space | `pick` (the focused patch is already selected; kept for habit) |
 
-Shift + Arrow only applies while focus is in the grid, so it cannot clash with the depth slider's own arrow keys. After a turn, focus stays on the grid's marked patch.
+Shift + Arrow only applies while focus is in the grid, so it cannot clash with the depth slider's own arrow keys. Its direction names the side the new face comes from, as tapping that side's peek strip does: Shift + Right turns `"right"`. Up is toward the top row, the y maximum, so a plain Arrow Up is `move` with `dy: 1`. After a turn, focus stays on the grid's marked patch. With Ctrl, Meta or Alt held the grid takes no key, so page zoom (Ctrl/Cmd + `=`/`-`) and history shortcuts (Alt + Arrow) stay the browser's.
 
 ## 6. Animation
 
@@ -392,7 +395,7 @@ Turn, zoom, the panel drop and the edge rule's re-lay are **transitions**: each 
 - **Ink on colors**: text on a patch, swatch or confirm button picks `picker.inkOnColor.dark` or `.light` with `contrastInk`, through the `inkOnColor[contrastInk(c)]` class map in `src/picker/surface.ts`; text on the surface uses the scheme's ink. The two `picker.inkOnColor` tokens are built from `INK_ON_COLOR` ([§3.1](#31-color-types-and-conversions)).
 - **Fonts** (**Proposed**): IBM Plex Sans (400, 500, 600) and IBM Plex Mono (400, 500) via the `@fontsource/ibm-plex-sans` and `@fontsource/ibm-plex-mono` dependencies, imported in `src/fonts.ts`, which both `src/index.tsx` and `.storybook/preview.ts` import. They are self-hosted, versioned and work offline, unlike a Google Fonts link.
 - **Runtime colors**: Panda extracts styles at build time, so per-selection values are passed as CSS custom properties on the element's `style` and consumed by static styles: `style={{ "--selection-color": toCss(c) }}` with `css({ bg: "var(--selection-color)" })`. The same applies to `--ceiling-gradient`, `--marker-top`, `--track-gradient`, `--ground`, `--surface`, `--face-width` and `--face-height`. No runtime value is ever interpolated into `css()`. Patch and peek-strip colors are the exception: CSS computes them ([§7.1](#71-patch-colors-in-css)).
-- **Recipes**: colocated `sva` (PickerFace, DepthPanel) and `cva` (patch selection mark, peek strip orientation), not config recipes. They are single-use and read best next to their components.
+- **Recipes**: colocated `sva` (PickerFace, DepthPanel) and `cva` (peek strip orientation), not config recipes. They are single-use and read best next to their components.
 
 ### 7.1 Patch colors in CSS
 
@@ -455,7 +458,7 @@ The requirements make this project a playground for front-end techniques; this i
 - `HslPicker`: confirm calls `onConfirm` with the rounded selection; cancel calls `onCancel`; double-click zooms. Controlled: a pick calls `onChange` but the selection mark moves only when `value` changes, and a new `value` from the parent moves it.
 - jsdom has no layout and no real pointer gestures, so drag and pinch recognition and the settle rule are covered by the pure `pointerGesture`, `pinchProgress` and `settle` tests, not by component tests.
 
-**Storybook** stories (with the a11y addon): `FaceGrid` on all six faces and at each zoom level, with a play function that compares a few patches' computed `background-color` (a real browser evaluates the CSS formula) against `toHex(patchColor(…))`, within one 8-bit step per channel; a selection at S = 0 and at S = 100; an S/L grid re-laid on 100 after an edge pick; `Ceiling` on lightness and hue depth, in both schemes; `DepthControl` closed and open; `PickerFace` composed; `HslPicker` interactive; `PalettePage` empty and populated.
+**Storybook** stories (with the a11y addon): `FaceGrid` on all six faces, at each zoom level and in the dark scheme, with a play function that compares a few patches' computed `background-color` (a real browser evaluates the CSS formula) against `toHex(patchColor(…))`, within one 8-bit step per channel; a selection at S = 0 and at S = 100; an S/L grid re-laid on 100 after an edge pick; `Ceiling` on lightness and hue depth, in both schemes; `DepthControl` closed and open; `PickerFace` composed; `HslPicker` interactive; `PalettePage` empty and populated.
 
 ## 11. Open questions carried from requirements
 
@@ -483,7 +486,7 @@ Candidate tasks for `/tasks:tasks-setup`, in dependency order. Each is shippable
 3. **Picker reducer**: `state.ts` and tests. Depends on 2.
 4. **Gesture classifiers**: `gestures.ts` and tests: `pointerGesture`, `pinchProgress`, `velocity()` and the wheel reducer. Depends on 3.
 5. **Theme, schemes and fonts**: `panda.config.ts` (two schemes, the scheme condition), surface pattern, font packages, `theme.ts` and tests. Depends on 1.
-6. **FaceGrid**: radiogroup, roving tabindex, keyboard, selection-mark variants, patch colors in CSS ([§7.1](#71-patch-colors-in-css)), labels only on the marked patch, stories. Depends on 2, 3, 5.
+6. **FaceGrid**: radiogroup, roving tabindex, keyboard, selection mark on `aria-checked`, patch colors in CSS ([§7.1](#71-patch-colors-in-css)), labels only on the marked patch, stories. Depends on 2, 3, 5.
 7. **Ceiling, DepthPanel and DepthSlider**: stories, focus handling. Depends on 2, 3, 5.
 8. **PeekStrip and ZoomControl**. Depends on 2, 3, 5.
 9. **PickerFace and HslPicker composition**: confirm/cancel, live region. Depends on 6, 7, 8.
