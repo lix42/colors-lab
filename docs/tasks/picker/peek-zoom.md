@@ -3,7 +3,7 @@ title: PeekStrip and ZoomControl
 status: done
 deps: [cube/model, cube/reducer, picker/theme, cube/axis]
 summary: edge peek-strip buttons (colors computed in CSS) and the zoom -/level/+ control
-done: 2026-12-14
+done: "2026-12-14 #21"
 ---
 
 # PeekStrip and ZoomControl
