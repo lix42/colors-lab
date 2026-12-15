@@ -4,6 +4,10 @@ import { type Variable, VARIABLES } from "./cube";
 /** Shown as 2^z: 1×, 2×, 4×, 8×, 16×. */
 export type ZoomLevel = 0 | 1 | 2 | 3 | 4;
 
+/** The shallowest zoom level, 1×, and the deepest, 16×. */
+export const MIN_ZOOM = 0 satisfies ZoomLevel;
+export const MAX_ZOOM = 4 satisfies ZoomLevel;
+
 /** One grid axis's possible patch values: origin + k · step for integer k (S/L: only those in 0–100). */
 export type AxisLattice = { origin: number; step: number };
 
@@ -19,6 +23,13 @@ export type AxisWindow = {
 };
 
 const clamp = (x: number, min: number, max: number): number => Math.min(max, Math.max(min, x));
+
+/** `zoom` one level in (+1) or out (−1), held at the limits: the same level when there is none. */
+export const zoomBy = (zoom: ZoomLevel, delta: 1 | -1): ZoomLevel =>
+  clamp(zoom + delta, MIN_ZOOM, MAX_ZOOM) as ZoomLevel;
+
+/** A zoom level as shown: 2^z, "1×" … "16×". */
+export const zoomLabel = (zoom: ZoomLevel): string => `${2 ** zoom}×`;
 
 const mod = (k: number, m: number): number => ((k % m) + m) % m;
 

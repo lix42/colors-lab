@@ -28,7 +28,9 @@ export const surface = css(crossFade, {
   color: "picker.ink",
   backgroundImage:
     "radial-gradient(circle, color-mix(in srgb, token(colors.picker.ink) 7%, transparent) 0.75px, transparent 1px)",
-  backgroundSize: "52px 52px",
+  // one patch plus one gap, so each tile's center dot sits in a gap
+  backgroundSize:
+    "calc(token(sizes.patch) + token(spacing.patchGap)) calc(token(sizes.patch) + token(spacing.patchGap))",
   backgroundPosition: "var(--texture-origin, 0 0)",
   _moreContrast: { backgroundImage: "none" },
 });

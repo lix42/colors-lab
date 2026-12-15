@@ -7,6 +7,7 @@ import {
   gridLabel,
   markerTop,
   stepDepth,
+  turnLabel,
 } from "./depth";
 
 describe("depthMax", () => {
@@ -49,6 +50,16 @@ describe("gridLabel", () => {
     expect(gridLabel({ depth: "h", x: "s", y: "l" }, { h: 210.3, s: 64, l: 56 })).toBe(
       "Saturation by Lightness at Hue 210.3°",
     );
+  });
+});
+
+describe("turnLabel", () => {
+  it("names the direction and the variable the turn puts on the slider", () => {
+    const face = { depth: "l", x: "h", y: "s" } as const;
+    expect(turnLabel(face, "left")).toBe("Turn left: put Hue on the slider");
+    expect(turnLabel(face, "right")).toBe("Turn right: put Hue on the slider");
+    expect(turnLabel(face, "up")).toBe("Turn up: put Saturation on the slider");
+    expect(turnLabel(face, "down")).toBe("Turn down: put Saturation on the slider");
   });
 });
 

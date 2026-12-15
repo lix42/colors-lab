@@ -2,8 +2,8 @@ import { type Component, createMemo, createSignal, For, type ParentComponent } f
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import { css, cx } from "../../styled-system/css";
-import { type Hsl, hslToRgb } from "../color/hsl";
-import type { ZoomLevel } from "../hsl/axis";
+import type { Hsl } from "../color/hsl";
+import { type ZoomLevel, zoomLabel } from "../hsl/axis";
 import { type Face, START_FACE } from "../hsl/cube";
 import { gridLabel } from "../hsl/depth";
 import {
@@ -17,6 +17,7 @@ import {
 } from "../hsl/face";
 import { initialPickerState, type PickerAction, pickerReducer } from "../hsl/state";
 import type { Scheme } from "../hsl/theme";
+import { expectPainted } from "./expectPainted";
 import { FaceGrid } from "./FaceGrid";
 import { ground } from "./surface";
 
@@ -53,7 +54,7 @@ const Grid: Component<Args> = (props) => {
     >
       <FaceGrid params={layout().params} mark={layout().mark} label={label()} dispatch={dispatch} />
       <figcaption class={css({ fontSize: "xs", color: "picker.muted" })}>
-        {label()} · {2 ** state().zoom}×
+        {label()} · {zoomLabel(state().zoom)}
       </figcaption>
     </figure>
   );
@@ -89,23 +90,14 @@ const SAMPLES = [
   { col: LAST_COL, row: LAST_ROW },
 ].map(patchIndex);
 
-/** A real browser evaluates the CSS formula: compare it with patchColor, within one 8-bit step. */
+/** Compare a few patches' painted colors with patchColor. */
 const checkPaint = async (canvasElement: HTMLElement) => {
   const grids = [...canvasElement.querySelectorAll("figure")];
   await expect(grids.length).toBeGreaterThan(0);
   for (const grid of grids) {
     const colors = faceColors(JSON.parse(grid.dataset.params!) as FaceParams);
     const patches = within(grid).getAllByRole("radio");
-    for (const i of SAMPLES) {
-      const painted = getComputedStyle(patches[i])
-        .backgroundColor.match(/[\d.]+/g)!
-        .map(Number);
-      const rgb = hslToRgb(colors[i]);
-      const expected = [rgb.r, rgb.g, rgb.b].map((c) => c * 255);
-      for (const [k, c] of expected.entries()) {
-        await expect(Math.abs(painted[k] - c)).toBeLessThanOrEqual(1);
-      }
-    }
+    for (const i of SAMPLES) await expectPainted(patches[i], colors[i]);
   }
 };
 

@@ -21,8 +21,14 @@ the narrative beside it. Append entries (`tasks log <id> "…"`); don't rewrite 
   (the edge rule's `reachEnd` needs it). New pure helpers other components can
   use: `initialPickerState(initial, face, zoom)`, `reachesEnd`,
   `gridKeyAction(event)` (null with Ctrl/Meta/Alt) in `state.ts`;
-  `patchIndex` / `patchPosition` in `face.ts`; `gridLabel` in `depth.ts`. The
-  surface texture's 52 px pitch assumes 48 px patches plus a 4 px gap.
+  `patchIndex` / `patchPosition` in `face.ts`; `gridLabel` in `depth.ts`.
+- **peek-zoom:** patch size and gap are Panda tokens `sizes.patch` (48px) and
+  `spacing.patchGap` (4px); the grid, the strips and the surface texture all use
+  them, so change them there. `PeekStrip` and `ZoomControl` take callbacks
+  (`onTurn`, `onZoom`), not `dispatch`. Pure helpers: `PEEK_TURN` and
+  `peekCellPositions` in `face.ts`; `turnLabel` in `depth.ts`; `MIN_ZOOM`,
+  `MAX_ZOOM`, `zoomBy` (the reducer's clamp) and `zoomLabel` in `axis.ts`.
+  Stories check painted colors with `expectPainted` (`src/picker/expectPainted.ts`).
 
 ## theme
 
@@ -67,11 +73,15 @@ the narrative beside it. Append entries (`tasks log <id> "…"`); don't rewrite 
 
 ## peek-zoom
 
-**Status:** not started
-**Updated:** 2026-10-20
+**Status:** done
+**Updated:** 2026-12-14
 
 - 2026-10-19: filed. Goal: edge peek-strip buttons and the zoom -/level/+ control
 - 2026-10-20: plan revised: strips get FaceParams from peekStrips and color their cells with faceVars + patchBackground, like the grid (spec §7.1).
+- 2026-12-14: Started. Agreed plan: PEEK_TURN (face.ts) and stripLabel (depth.ts) pure and tested; PeekStrip {side, params, label, onTurn} and ZoomControl {zoom, onZoom} take callbacks, not dispatch, so transitions can route turn/zoom (Deviation); strip labels name the direction ('Turn right: put Hue on the slider') so paired strips differ (Deviation); the ::after hit area extends outward and along the length only, never over the grid (Deviation); zoom limits use aria-disabled, not disabled, so focus isn't dropped (Deviation); cells 48 px + 4 px gap to line up with the grid; AroundGrid story with the real FaceGrid + reducer, ZoomControl stories.
+- 2026-12-14: Implemented. Pure: PEEK_TURN (face.ts), turnLabel (depth.ts; takes the direction so depth.ts needn't import face.ts, which imports it), MAX_ZOOM (axis.ts; the reducer's clamp uses it). PeekStrip.tsx: sva with a side variant (root + cell slots); faceVars on the button; cells' patchBackground strings built once per side at module load; ::after hit area -10px outward and along, 0 toward the grid (Panda resolved the local HIT const — checked in the built CSS). ZoomControl.tsx: group 'Zoom', aria-disabled at the limits (Panda _disabled matches aria-disabled=true), level aria-live polite. Tests (10): labels and turn per side, cells and variables, zoom ±1, limits ignore presses and keep focus. Stories: Picker/PeekStrip (AroundGrid, Zoomed, DarkScheme, TurnFromStrip) with the real FaceGrid + reducer and a play function comparing every strip cell with patchColor; Picker/ZoomControl (Shallowest, Middle, Deepest, DarkScheme, KeepsFocusAtTheLimit). Browser (built Storybook): axe clean on all 9 stories; strip cells line up with grid rows and columns exactly; hit area reaches 10 px outward but a click 2 px inside an outer patch still hits the patch; painted strip colors within 0.5 of the formula; the turn story lands on 'Lightness by Saturation at Hue 210°'; Zoom in at 16× keeps focus (aria-disabled, dimmed). Gates: vp check, vp test 2467, vp build, build-storybook. Docs: spec §4.5/§4.6 (Deviations: callbacks, direction labels, outward hit area, aria-disabled), §8, §10, module layout; task file; compose.md.
+- 2026-12-14: Simplify pass (reuse, simplification, efficiency, altitude): patch size and gap are Panda tokens sizes.patch (48px) and spacing.patchGap (4px), used by FaceGrid, PeekStrip and the surface texture (background-size calc of both; still 52px in the browser), closing the 48+4=52 note from face-grid; peekCellPositions(side) in face.ts is the one rule for which slot a strip cell indexes, used by PeekStrip, its tests and the story, and pinned by face.test's axisWindow reference test; MIN_ZOOM, zoomBy (the reducer's clamp and ZoomControl's limits) and zoomLabel in axis.ts, tested; PeekStrip's sva shrank to one base _after inset with each side zeroing only its grid-facing edge, cells flex-basis patch; expectPainted(el, hsl) shared by the FaceGrid and PeekStrip play functions; the strip story reads params from data-params like FaceGrid's, not back from CSS variables; component tests check labels via turnLabel and all four sides' cells; jsdom's keep-focus test dropped (couldn't fail there; the KeepsFocusAtTheLimit story covers it). Skipped: exporting axis.ts clamp for depth.ts (outside this diff); memoizing face for the story's strip labels (story only, four strings). Gates: vp check, vp test 2471, vp build, build-storybook; browser: axe clean on 9 stories, strip cells aligned, texture 52px, focus kept at 16×.
+- 2026-12-14: Done. Ship review (bugs opus, tests, conventions, types, docs; one re-review round of bugs/tests/docs on the fixes, clean): fixed — ZoomControl's limit test now asserts onZoom is never called (its clamping handler hid a missing guard; mutation-checked); task How to Verify and spec §7 recipes line brought up to date; expectPainted.ts in the module layout; story setter uses zoomBy; PeekStrip resets with bgColor/borderWidth like its neighbours. For compose: wire PeekStrip as peekStrips(face, selection, zoom)[side] with label turnLabel(face, PEEK_TURN[side]) and onTurn → turn; ZoomControl onZoom → zoom (transitions will reroute both); the grid region is a 3×3 grid-template-areas with the strips on the edges in tab order top, left, grid, right, bottom (as in PeekStrip.stories). Patch size and gap are Panda tokens sizes.patch / spacing.patchGap.
 
 ## compose
 
