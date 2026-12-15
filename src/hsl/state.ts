@@ -7,6 +7,7 @@ import {
   onLattice,
   windowCenter,
   type ZoomLevel,
+  zoomBy,
 } from "./axis";
 import { axisOf, type Face, START_FACE, turn, type TurnDirection } from "./cube";
 import { type FaceLattice, GRID_SIZE, layFaceLattice } from "./face";
@@ -219,7 +220,7 @@ export const pickerReducer = (state: PickerState, action: PickerAction): PickerS
         expanded: false,
       };
     case "zoom": {
-      const zoom = Math.min(4, Math.max(0, state.zoom + action.delta)) as ZoomLevel;
+      const zoom = zoomBy(state.zoom, action.delta);
       // A no-op zoom returns the same state object, so no transition starts; the layout resets
       // only when the zoom actually changes.
       if (zoom === state.zoom) return state;

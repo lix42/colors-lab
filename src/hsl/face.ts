@@ -1,5 +1,5 @@
 import { type Hsl, roundHsl } from "../color/hsl";
-import type { Face, Variable } from "./cube";
+import type { Face, TurnDirection, Variable } from "./cube";
 import { depthMax } from "./depth";
 import {
   type AxisLattice,
@@ -23,6 +23,23 @@ export type SelectionMark = { col: number; row: number };
 /** The lattice of each grid axis; stored per axis because its patch count is the axis's. */
 export type FaceLattice = { x: AxisLattice; y: AxisLattice };
 export type PeekSide = "left" | "right" | "top" | "bottom";
+
+/** The turn a peek strip makes: toward its own side, as Shift plus that arrow key does (spec §5.5). */
+export const PEEK_TURN = {
+  left: "left",
+  right: "right",
+  top: "up",
+  bottom: "down",
+} as const satisfies Record<PeekSide, TurnDirection>;
+
+/**
+ * Where each cell of a strip sits in its `FaceParams` (spec §3.5): a side strip has one cell per
+ * grid row, indexed in the row slot; an edge strip one per column, in the column slot.
+ */
+export const peekCellPositions = (side: PeekSide): SelectionMark[] =>
+  side === "left" || side === "right"
+    ? Array.from({ length: GRID_ROWS }, (_, row) => ({ col: 0, row }))
+    : Array.from({ length: GRID_COLUMNS }, (_, col) => ({ col, row: 0 }));
 
 const constant = (base: number): Affine => ({ base, perCol: 0, perRow: 0 });
 

@@ -37,19 +37,20 @@ src/
     rgb.test.ts
   hsl/
     cube.ts          Variable, Face, START_FACE, turn(), variable metadata
-    axis.ts          layLattice(), onLattice(), axisWindow(), edgeRelay(), axisStep(): patch values for one axis
-    face.ts          faceLayout(), patchColor(), patchIndex()/patchPosition(), faceColors(), peekStrips(), ceilingStops(), CSS formula strings
+    axis.ts          MIN_ZOOM/MAX_ZOOM, zoomBy(), zoomLabel(), layLattice(), onLattice(), axisWindow(), edgeRelay(), axisStep(): patch values for one axis
+    face.ts          faceLayout(), patchColor(), patchIndex()/patchPosition(), faceColors(), peekStrips(), PEEK_TURN, peekCellPositions(), ceilingStops(), CSS formula strings
     state.ts         PickerState, PickerAction, pickerReducer(), reachesEnd(), gridKeyAction()
     gestures.ts      pointerGesture(), pinchProgress(), velocity(), wheel gesture reducer
     motion.ts        turnFrame(), zoomFrame(), dropFrame(), relayFrame(), settle()
     theme.ts         SCHEME_COLORS, screenScheme(), tintedSurface()
-    depth.ts         depthMax(), formatDepth(), depthLabel(), gridLabel(), depthGradient(), markerTop(), stepDepth(): depth and grid labels, the depth control's pure helpers
+    depth.ts         depthMax(), formatDepth(), depthLabel(), gridLabel(), turnLabel(), depthGradient(), markerTop(), stepDepth(): depth, grid and strip labels, the depth control's pure helpers
     *.test.ts        one test file per module
   picker/
     HslPicker.tsx    public component; owns state; animation driver
     transition.ts    transition controller: tracked progress, triggered playback, settling
     surface.ts       shared ground, surface and inkOnColor classes: tinted background, dot texture, scheme cross-fade
     Theme.stories.tsx  both schemes and the tint across hues
+    expectPainted.ts   story helper: a cell's painted color against patchColor, within one 8-bit step
     PickerFace.tsx   one face: ceiling, grid region, zoom control, hints
     DepthControl.tsx ceiling + grid region + the panel over them; the open/close swap and its focus
     Ceiling.tsx      collapsed perspective gradient (a button)
@@ -268,15 +269,19 @@ Props: `params: FaceParams`, `mark: SelectionMark`, the group's `label` (`gridLa
 - **Picking**: a patch's click handler dispatches `pick` with `patchColor(props.params, col, row)`, read at click time, computing only its own color, and only when clicked. When the edge rule applies to the state the pick left (`reachesEnd`), the pick also starts the edge-rule timer: after the double-click interval ([§5.3](#53-double-click)) the grid dispatches `reachEnd` with the state the pick left (`dispatch`'s return value) as `after`. A `dblclick` on the grid, a later pick and unmounting clear it; the double-click's zoom itself comes from `useGestures` ([§5.3](#53-double-click)).
 - Rendered with `<Index>` over the `GRID_COLUMNS × GRID_ROWS` positions. The count is fixed while the picker is open, so `Index` creates each button once and keeps it, with its focus, for the life of the grid. Each button's `col` and `row` are fixed by its index.
 - **Focus follows the mark**: one effect on the marked index focuses the new marked patch whenever focus was in the grid, so arrows, turns, zooms and re-lays all keep focus on the selection; a mark moved from outside the grid doesn't pull focus in.
-- Patch size is fixed at 48 px with a 4 px gap. The selection mark is styled on `aria-checked` (Panda's `_checked`), so it can't disagree with the checked radio: a 2 px `picker.ink` outline offset 2 px. The marked patch is the only one that takes keyboard focus, so `:focus-visible` thickens the same outline to 3 px rather than adding a second ring.
+- Patch size is fixed at 48 px with a 4 px gap: the `sizes.patch` and `spacing.patchGap` tokens, shared by the grid, the peek strips and the surface texture. The selection mark is styled on `aria-checked` (Panda's `_checked`), so it can't disagree with the checked radio: a 2 px `picker.ink` outline offset 2 px. The marked patch is the only one that takes keyboard focus, so `:focus-visible` thickens the same outline to 3 px rather than adding a second ring.
 
 ### 4.5 `PeekStrip`
 
-A `<button>` with an `aria-label` naming the turn ("_Turn sideways: put Hue on the slider_"). It receives the strip's `FaceParams` and renders its 5 or 7 cells as flex children, colored by the same CSS formula as the patches ([§7.1](#71-patch-colors-in-css)), and dispatches `turn` with its direction. The strip is 14 px thick; a `::after` pseudo-element extends the hit area by 10 px on each side.
+A `<button>`. Props: `side`, the strip's `FaceParams` from `peekStrips`, `label` and `onTurn(direction)`. It renders its 5 or 7 cells as flex children, colored by the same CSS formula as the patches ([§7.1](#71-patch-colors-in-css)), each cell's formula written once, at the position `peekCellPositions(side)` (`face.ts`) gives it: one cell per row in the row slot for a side strip, one per column in the column slot for an edge strip. Cells are a `patch` long with the grid's `patchGap`, so they line up with its rows or columns. Clicking it calls `onTurn` with `PEEK_TURN[side]` (`face.ts`): toward its own side, as Shift plus that arrow key does ([§5.5](#55-keyboard)).
+
+- **Callbacks, not `dispatch`** (**Deviation**): turn and zoom are the actions `picker/transitions` routes through its controller ([§6.1](#61-transition-controller)), so `PickerFace` decides where `onTurn` and `onZoom` go, as with `DepthControl`'s `onToggle` / `onDepth`.
+- **Label** (**Deviation**: the requirements' example is "_Turn sideways: put Hue on the slider_"): `turnLabel(face, direction)` names the direction, "_Turn right: put Hue on the slider_". Both strips on an axis lead to the same face, so a label without the direction would give two buttons the same name.
+- **Hit area** (**Deviation**: 10 px on every side): the strip is 14 px thick, and a `::after` extends the hit area 10 px away from the grid and along the strip, never toward the grid, so it never covers the outer patches whatever the gap.
 
 ### 4.6 Zoom control
 
-Two `<button>`s ("Zoom out", "Zoom in", disabled at the limits) around the level text (`1×` … `16×`), dispatching `zoom`.
+Two `<button>`s ("Zoom out", "Zoom in") around the level text (`1×` … `16×`, `aria-live="polite"`), in a group labelled "Zoom". Props: `zoom` and `onZoom(delta)`. At a limit, where `zoomBy` (`axis.ts`, also the reducer's clamp) would not move, a button is `aria-disabled` rather than `disabled` (**Deviation**): it stays focusable, is announced as unavailable, ignores presses and is drawn dimmed through Panda's `_disabled`, which matches `aria-disabled="true"`. A native `disabled` button would drop keyboard focus to the page the moment a press reached the limit.
 
 ### 4.7 Palette demo page
 
@@ -391,11 +396,11 @@ Turn, zoom, the panel drop and the edge rule's re-lay are **transitions**: each 
 - **Adaptive scheme** (**Proposed**): the face's colors range from near-white to near-black, so no single surface works. A pure `screenScheme(colors, previous)` in `src/hsl/theme.ts` takes the colors on screen (the grid's, from `faceColors`) and returns the scheme: **dark** when their mean lightness (CIE L\*) is above 55, **light** when below 45, otherwise the previous scheme. The 10-point band stops it flickering as the user moves through mid tones. It is a memo over the displayed state, so it follows every pick, move and depth step, and each committed turn or zoom; it never reads a transition's preview, so it doesn't change mid-transition.
 - **Tint**: `screenScheme` also returns a tint `{ hue, amount }`, the circular mean of the on-screen hues weighted by HSL chroma, `s · (1 − |2l − 1|)`. Its amount, up to 8%, is the mean chroma scaled by the mean's resultant length (`8% · |Σ cᵢ·uᵢ| / n`), so evenly spread hues (as on the starting 1× Hue axis) give no tint; below a resultant of 0.1 the tint is none. Weighting by chroma rather than saturation is a **Deviation** (raised in `picker/theme`): near black and white a color can have S = 100 and still look gray, and saturation weighting would tint the surface toward a hue nobody sees. `tintedSurface(scheme, tint)` returns `{ ground, surface }`: the scheme's ground and surface mixed in sRGB (like `color-mix(in srgb, …)`) toward `hsl(tint 100% 50%)` by the tint's amount, as hex. They are passed as `--ground` and `--surface` (see Runtime colors). Computing them in JS means the contrast tests check exactly the colors painted. Ink, muted and line come from the scheme tokens alone, so text contrast doesn't depend on the tint; at full tint the worst case is 4.85:1 (light, muted on ground, blue) and 5.08:1 (dark, muted on surface, yellow).
 - **Scheme changes** cross-fade `background-color` and `color` over 300 ms, instantly under reduced motion. `src/picker/surface.ts` exports the `ground` and `surface` classes that carry this, the tinted backgrounds (falling back to the untinted tokens when `--ground` / `--surface` aren't set) and the texture; components compose them with `cx`.
-- **Texture** (**Proposed**): a dot pattern on the surface (face card and panel, not the ground), pitched at the patch spacing of 52 px so the dots sit in the gaps between patches, like graph paper. Each dot is 1.5 px in the scheme's ink at 7% opacity, so it follows the scheme. It is one static `radial-gradient` background with `background-size: 52px 52px`, a dot at the center of each tile, offset by `--texture-origin` (a `background-position`) from the grid's origin. It is dropped under `prefers-contrast: more`.
+- **Texture** (**Proposed**): a dot pattern on the surface (face card and panel, not the ground), pitched at the patch spacing of 52 px (`patch` + `patchGap`) so the dots sit in the gaps between patches, like graph paper. Each dot is 1.5 px in the scheme's ink at 7% opacity, so it follows the scheme. It is one static `radial-gradient` background with `background-size` of one patch plus one gap, a dot at the center of each tile, offset by `--texture-origin` (a `background-position`) from the grid's origin. It is dropped under `prefers-contrast: more`.
 - **Ink on colors**: text on a patch, swatch or confirm button picks `picker.inkOnColor.dark` or `.light` with `contrastInk`, through the `inkOnColor[contrastInk(c)]` class map in `src/picker/surface.ts`; text on the surface uses the scheme's ink. The two `picker.inkOnColor` tokens are built from `INK_ON_COLOR` ([§3.1](#31-color-types-and-conversions)).
 - **Fonts** (**Proposed**): IBM Plex Sans (400, 500, 600) and IBM Plex Mono (400, 500) via the `@fontsource/ibm-plex-sans` and `@fontsource/ibm-plex-mono` dependencies, imported in `src/fonts.ts`, which both `src/index.tsx` and `.storybook/preview.ts` import. They are self-hosted, versioned and work offline, unlike a Google Fonts link.
 - **Runtime colors**: Panda extracts styles at build time, so per-selection values are passed as CSS custom properties on the element's `style` and consumed by static styles: `style={{ "--selection-color": toCss(c) }}` with `css({ bg: "var(--selection-color)" })`. The same applies to `--ceiling-gradient`, `--marker-top`, `--track-gradient`, `--ground`, `--surface`, `--face-width` and `--face-height`. No runtime value is ever interpolated into `css()`. Patch and peek-strip colors are the exception: CSS computes them ([§7.1](#71-patch-colors-in-css)).
-- **Recipes**: colocated `sva` (PickerFace, DepthPanel) and `cva` (peek strip orientation), not config recipes. They are single-use and read best next to their components.
+- **Recipes**: colocated `sva` (PickerFace, DepthPanel, and PeekStrip with a `side` variant), not config recipes. They are single-use and read best next to their components.
 
 ### 7.1 Patch colors in CSS
 
@@ -424,7 +429,7 @@ The requirements make this project a playground for front-end techniques; this i
 
 ## 8. Accessibility
 
-- Every control is a native `<button>` or `<input>`. Icon-only buttons (close, zoom, +) have `aria-label`s.
+- Every control is a native `<button>` or `<input>`. Icon-only buttons (close, zoom, +) have `aria-label`s. Zoom buttons at a limit are `aria-disabled`, not `disabled`, so focus stays on them ([§4.6](#46-zoom-control)).
 - Patch grid: radiogroup with roving tabindex and `aria-checked` ([§4.4](#44-facegrid-and-patches)). The group's accessible description lists the keys from [§5.5](#55-keyboard). Only the marked patch is labelled with its `hsl()` value; the others have positional labels (**Deviation**, [§4.4](#44-facegrid-and-patches)).
 - Ceiling: a plain button; the panel replaces it while open. When the panel opens, focus moves to `DepthSlider`; when it closes (Done or Escape), focus returns to the ceiling.
 - After a turn, a visually hidden `aria-live="polite"` region announces the new face ("_Slider: Hue. Grid: Lightness by Saturation._").
@@ -455,10 +460,11 @@ The requirements make this project a playground for front-end techniques; this i
 
 - `FaceGrid`: one Tab stop; arrows move `aria-checked` and `document.activeElement`; exactly one radio is always checked; an edge pick dispatches `reachEnd` after the double-click interval, and a double-click cancels it; Shift + Arrow dispatches a turn; clicking a patch picks `patchColor` of its position; only the marked patch has an `hsl()` label. A `MutationObserver` on the patches sees only the marked patch's `aria-label` change on a depth change, and changes on only the old and new marked patch on a mark move. jsdom doesn't evaluate `var()` or `calc()`, so painted colors are checked in Storybook (below).
 - `DepthControl` / `Ceiling` / `DepthPanel`: one or the other on screen (the hidden ceiling out of the accessibility tree, the covered grid region inert), focus moving into the panel and back (Done, Escape) but not stolen by a close from elsewhere, one gradient for the ceiling and the slider track, `DepthSlider` reporting numbers and its key steps.
+- `PeekStrip` / `ZoomControl`: each strip is labelled with its turn and calls `onTurn` with its direction; its cells carry the patch formula with their index along the strip, and it carries its own nine variables. Zoom buttons call `onZoom(±1)`; at a limit a button is `aria-disabled`, ignores presses and keeps focus.
 - `HslPicker`: confirm calls `onConfirm` with the rounded selection; cancel calls `onCancel`; double-click zooms. Controlled: a pick calls `onChange` but the selection mark moves only when `value` changes, and a new `value` from the parent moves it.
 - jsdom has no layout and no real pointer gestures, so drag and pinch recognition and the settle rule are covered by the pure `pointerGesture`, `pinchProgress` and `settle` tests, not by component tests.
 
-**Storybook** stories (with the a11y addon): `FaceGrid` on all six faces, at each zoom level and in the dark scheme, with a play function that compares a few patches' computed `background-color` (a real browser evaluates the CSS formula) against `toHex(patchColor(…))`, within one 8-bit step per channel; a selection at S = 0 and at S = 100; an S/L grid re-laid on 100 after an edge pick; `Ceiling` on lightness and hue depth, in both schemes; `DepthControl` closed and open; `PickerFace` composed; `HslPicker` interactive; `PalettePage` empty and populated.
+**Storybook** stories (with the a11y addon): `FaceGrid` on all six faces, at each zoom level and in the dark scheme, with a play function that compares a few patches' computed `background-color` (a real browser evaluates the CSS formula) against `toHex(patchColor(…))`, within one 8-bit step per channel; a selection at S = 0 and at S = 100; an S/L grid re-laid on 100 after an edge pick; `Ceiling` on lightness and hue depth, in both schemes; `DepthControl` closed and open; the four `PeekStrip`s around a `FaceGrid`, wired to the reducer, with a play function comparing every strip cell's computed color with `patchColor` and one turning from a strip; `ZoomControl` at 1×, 4× and 16×, and keeping focus at the limit; `PickerFace` composed; `HslPicker` interactive; `PalettePage` empty and populated.
 
 ## 11. Open questions carried from requirements
 

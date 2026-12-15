@@ -1,5 +1,5 @@
 import { type Hsl, roundChannel, toCss } from "../color/hsl";
-import { type Face, VARIABLES, type Variable } from "./cube";
+import { axisOf, type Face, turn, type TurnDirection, VARIABLES, type Variable } from "./cube";
 
 /** The depth range's top: 100 for S and L, 359.9 for hue, so every stored hue is reachable. */
 export const depthMax = (variable: Variable): number =>
@@ -16,6 +16,13 @@ export const depthLabel = (variable: Variable, value: number): string =>
 /** The patch grid's label: its axes and the depth, "Hue by Saturation at Lightness 56%". */
 export const gridLabel = (face: Face, selection: Hsl): string =>
   `${VARIABLES[face.x].name} by ${VARIABLES[face.y].name} at ${depthLabel(face.depth, selection[face.depth])}`;
+
+/**
+ * A peek strip's label: the turn it makes and the variable that turn puts on the slider, "Turn
+ * right: put Hue on the slider". Naming the direction keeps the two strips of a pair apart.
+ */
+export const turnLabel = (face: Face, direction: TurnDirection): string =>
+  `Turn ${direction}: put ${VARIABLES[turn(face, axisOf(direction)).depth].name} on the slider`;
 
 /** The ceiling and slider-track gradient from `ceilingStops` (max first, so max is at the top). */
 export const depthGradient = (stops: Hsl[]): string =>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import { type Hsl, roundHsl } from "../color/hsl";
-import { type Face, START_FACE, turn, type Variable } from "./cube";
+import { axisOf, type Face, START_FACE, turn, type Variable } from "./cube";
 import {
   ceilingStops,
   faceColors,
@@ -13,6 +13,9 @@ import {
   patchColor,
   patchIndex,
   patchPosition,
+  PEEK_TURN,
+  type PeekSide,
+  peekCellPositions,
   peekStrips,
 } from "./face";
 import { axisWindow, laidWindow, layLattice, type ZoomLevel } from "./axis";
@@ -210,6 +213,19 @@ describe("faceColors", () => {
   });
 });
 
+describe("PEEK_TURN and peekCellPositions", () => {
+  it("a strip with a cell per row turns sideways; one with a cell per column turns upright", () => {
+    for (const side of ["left", "right", "top", "bottom"] as const) {
+      const cells = peekCellPositions(side);
+      const perRow = cells.every(({ col, row }, i) => col === 0 && row === i);
+      const perColumn = cells.every(({ col, row }, i) => col === i && row === 0);
+      expect(perRow || perColumn).toBe(true);
+      expect(cells).toHaveLength(perRow ? GRID_ROWS : GRID_COLUMNS);
+      expect(axisOf(PEEK_TURN[side])).toBe(perRow ? "horizontal" : "vertical");
+    }
+  });
+});
+
 describe("peekStrips", () => {
   it.each(cases)(`${name}: each strip matches its axisWindow definition`, (face, zoom, sel) => {
     // strips ignore the stored lattice and `center`: they use the windows a turn would lay
@@ -220,14 +236,19 @@ describe("peekStrips", () => {
     const xs = laidWindow(face.x, GRID_COLUMNS, zoom, sel[face.x]).values;
     const cell = (depth: number, v: Variable, value: number) =>
       roundHsl(withVar(withVar(sel, face.depth, depth), v, value));
-    for (let row = 0; row < GRID_ROWS; row++) {
-      const y = ys[GRID_ROWS - 1 - row];
-      expect(patchColor(strips.left, 0, row)).toEqual(cell(depthX[0], face.y, y));
-      expect(patchColor(strips.right, 0, row)).toEqual(cell(depthX[GRID_COLUMNS - 1], face.y, y));
+    // cell i at the position the strip component paints it from
+    const at = (side: PeekSide, i: number) => {
+      const { col, row } = peekCellPositions(side)[i];
+      return patchColor(strips[side], col, row);
+    };
+    for (let i = 0; i < GRID_ROWS; i++) {
+      const y = ys[GRID_ROWS - 1 - i];
+      expect(at("left", i)).toEqual(cell(depthX[0], face.y, y));
+      expect(at("right", i)).toEqual(cell(depthX[GRID_COLUMNS - 1], face.y, y));
     }
-    for (let col = 0; col < GRID_COLUMNS; col++) {
-      expect(patchColor(strips.top, col, 0)).toEqual(cell(depthY[GRID_ROWS - 1], face.x, xs[col]));
-      expect(patchColor(strips.bottom, col, 0)).toEqual(cell(depthY[0], face.x, xs[col]));
+    for (let i = 0; i < GRID_COLUMNS; i++) {
+      expect(at("top", i)).toEqual(cell(depthY[GRID_ROWS - 1], face.x, xs[i]));
+      expect(at("bottom", i)).toEqual(cell(depthY[0], face.x, xs[i]));
     }
   });
 

@@ -10,6 +10,8 @@ import {
   onLattice,
   windowCenter,
   type ZoomLevel,
+  zoomBy,
+  zoomLabel,
 } from "./axis";
 
 const ZOOMS: ZoomLevel[] = [0, 1, 2, 3, 4];
@@ -425,5 +427,20 @@ describe("axisStep", () => {
       center: 100,
       lattice: { origin: 100, step: 100 - 85.3 },
     });
+  });
+});
+
+describe("zoomBy", () => {
+  it("steps one level and holds at 1× and 16×", () => {
+    expect(zoomBy(2, 1)).toBe(3);
+    expect(zoomBy(2, -1)).toBe(1);
+    expect(zoomBy(0, -1)).toBe(0);
+    expect(zoomBy(4, 1)).toBe(4);
+  });
+});
+
+describe("zoomLabel", () => {
+  it("shows the level as 2^z", () => {
+    expect(ZOOMS.map(zoomLabel)).toEqual(["1×", "2×", "4×", "8×", "16×"]);
   });
 });

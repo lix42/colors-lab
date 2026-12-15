@@ -43,15 +43,15 @@ const PATCHES = Array.from({ length: GRID_COLUMNS * GRID_ROWS }, (_, i) => i);
 
 const grid = css({
   display: "grid",
-  gridTemplateColumns: `repeat(${GRID_COLUMNS}, token(sizes.12))`,
-  gap: "1",
+  gridTemplateColumns: `repeat(${GRID_COLUMNS}, token(sizes.patch))`,
+  gap: "patchGap",
   w: "fit-content",
 });
 
 // The mark follows `aria-checked`, so the checked radio and the outlined patch can't disagree.
 const patch = css({
-  w: "12",
-  h: "12",
+  w: "patch",
+  h: "patch",
   p: "0",
   borderWidth: "0",
   rounded: "sm",

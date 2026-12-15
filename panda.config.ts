@@ -35,6 +35,9 @@ export default defineConfig({
           body: { value: "'IBM Plex Sans', ui-sans-serif, system-ui, sans-serif" },
           mono: { value: "'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace" },
         },
+        // The patch pitch (spec §4.4, §7): the grid, the peek strips and the texture share it.
+        sizes: { patch: { value: "48px" } },
+        spacing: { patchGap: { value: "4px" } },
       },
       semanticTokens: {
         colors: {

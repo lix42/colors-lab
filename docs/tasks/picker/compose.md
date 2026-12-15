@@ -38,7 +38,9 @@ Files `src/picker/HslPicker.tsx`, `PickerFace.tsx`.
   `contrastInk` ink); `aria-live` announcement after a turn; scheme and tint from
   `screenScheme` (a memo fed by `faceColors`: follows picks, moves, depth steps and committed turns/zooms, never a transition's preview) applied to the root. Scheme changes cross-fade
   `background-color` and `color` over 300 ms, instantly under `_motionReduce`.
-- `turn`, `zoom` and `toggleExpanded` dispatch directly here;
+- `turn`, `zoom` and `toggleExpanded` dispatch directly here (`PeekStrip`'s
+  `onTurn`, `ZoomControl`'s `onZoom`, `DepthControl`'s `onToggle`; each strip's
+  label is `turnLabel(face, PEEK_TURN[side])`);
   `picker/transitions` later routes them through the transition controller.
 
 ## How to Verify
