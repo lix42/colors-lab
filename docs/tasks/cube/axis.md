@@ -16,7 +16,7 @@ and the approximate (dashed) selection mark that `cube/model` built.
 
 ## Design
 
-Spec [§3.4](../../hsl-picker/design-spec.md#34-grid-lattice-window-and-zoom), [§3.5](../../hsl-picker/design-spec.md#35-face-layout-peek-strips-and-ceiling-gradient); requirements _Zoom (fine-tuning)_.
+Spec [§3.4](../../hsl-picker/design-spec.md#34-grid-lattice-window-and-zoom), [§3.5](../../hsl-picker/design-spec.md#35-face-layout-and-depth-gradient); requirements _Zoom (fine-tuning)_.
 
 - **Rename** `src/hsl/lattice.ts` (and its test) to `src/hsl/axis.ts`, since it no
   longer holds only `axisWindow`. It now holds the `AxisLattice` and `AxisWindow`

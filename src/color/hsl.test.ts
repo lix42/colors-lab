@@ -5,6 +5,7 @@ import {
   normalizeHue,
   relativeLuminance,
   roundHsl,
+  sameHsl,
   toCss,
   toHex,
 } from "./hsl";
@@ -55,6 +56,16 @@ describe("roundHsl", () => {
   it("clamps saturation and lightness to [0, 100]", () => {
     expect(roundHsl({ h: 10, s: -5, l: 120 })).toEqual({ h: 10, s: 0, l: 100 });
     expect(roundHsl({ h: 10, s: 100.04, l: -0.04 })).toEqual({ h: 10, s: 100, l: 0 });
+  });
+});
+
+describe("sameHsl", () => {
+  it("compares every channel", () => {
+    const c = { h: 210, s: 64, l: 56 };
+    expect(sameHsl(c, { ...c })).toBe(true);
+    expect(sameHsl(c, { ...c, h: 211 })).toBe(false);
+    expect(sameHsl(c, { ...c, s: 64.1 })).toBe(false);
+    expect(sameHsl(c, { ...c, l: 0 })).toBe(false);
   });
 });
 

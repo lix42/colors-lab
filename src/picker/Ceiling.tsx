@@ -3,7 +3,7 @@ import { css, cx } from "../../styled-system/css";
 import type { Hsl } from "../color/hsl";
 import type { Face } from "../hsl/cube";
 import { depthLabel, markerTop } from "../hsl/depth";
-import { focusRing } from "./surface";
+import { focusRing, GRID_WIDTH } from "./surface";
 
 export type CeilingProps = {
   face: Face;
@@ -32,7 +32,8 @@ const buttonClass = css({
 const plane = css({
   position: "relative",
   display: "block",
-  w: "72%",
+  // As wide as the grid below it, whose top edge is its hinge.
+  w: GRID_WIDTH,
   h: "full",
   mx: "auto",
   transformOrigin: "50% 100%",

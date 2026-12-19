@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vite-plus/test";
 import { normalizeHue, roundChannel } from "../color/hsl";
+import type { Variable } from "./cube";
 import {
   type AxisLattice,
   axisStep,
   axisWindow,
   edgeRelay,
-  laidWindow,
   layLattice,
   onLattice,
   windowCenter,
@@ -17,6 +17,10 @@ import {
 const ZOOMS: ZoomLevel[] = [0, 1, 2, 3, 4];
 
 const rounded = (xs: number[]) => xs.map((x) => roundChannel("s", x));
+
+/** The window a turn or zoom shows: the lattice laid from `value`, centered on it. */
+const laidWindow = (variable: Variable, n: number, zoom: ZoomLevel, value: number) =>
+  axisWindow(variable, n, layLattice(variable, n, zoom, value), value, value);
 
 describe("layLattice: saturation and lightness", () => {
   it("runs through the selection and one end with even steps (S 64 at 1×)", () => {

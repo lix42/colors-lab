@@ -7,7 +7,7 @@ import { ZoomControl } from "./ZoomControl";
 // Auto-cleanup only hooks in when Vitest globals are enabled, which they aren't here.
 afterEach(cleanup);
 
-// The level follows the zoom the parent passes back, as PickerFace will wire it.
+// The level follows the zoom the parent passes back, as PickerFace wires it.
 const renderZoom = (initial: ZoomLevel) => {
   const [zoom, setZoom] = createSignal(initial);
   const onZoom = vi.fn((delta: 1 | -1) => setZoom((z) => zoomBy(z, delta)));

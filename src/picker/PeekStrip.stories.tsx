@@ -1,4 +1,4 @@
-import { type Component, createMemo, createSignal } from "solid-js";
+import { type Component, createMemo } from "solid-js";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import { css, cx } from "../../styled-system/css";
@@ -6,21 +6,12 @@ import type { Hsl } from "../color/hsl";
 import type { ZoomLevel } from "../hsl/axis";
 import { type Face, START_FACE } from "../hsl/cube";
 import { gridLabel, turnLabel } from "../hsl/depth";
-import {
-  type FaceParams,
-  faceLayout,
-  PEEK_TURN,
-  type PeekSide,
-  patchColor,
-  peekCellPositions,
-  peekStrips,
-} from "../hsl/face";
-import { initialPickerState, type PickerAction, pickerReducer } from "../hsl/state";
+import { PEEK_TURN, type PeekSide } from "../hsl/face";
 import type { Scheme } from "../hsl/theme";
-import { expectPainted } from "./expectPainted";
 import { FaceGrid } from "./FaceGrid";
 import { PeekStrip } from "./PeekStrip";
 import { ground } from "./surface";
+import { createPickerStory } from "./storyState";
 import { ZoomControl } from "./ZoomControl";
 
 type Args = { face: Face; initial: Hsl; zoom: ZoomLevel; scheme: Scheme };
@@ -42,26 +33,15 @@ const AREA: Record<PeekSide, string> = {
   bottom: css({ gridArea: "bottom" }),
 };
 
-// Wired to the real reducer, as HslPicker will wire it.
+// Wired to the real reducer, as HslPicker wires it.
 const Picker: Component<Args> = (props) => {
-  const [state, setState] = createSignal(initialPickerState(props.initial, props.face, props.zoom));
-  const dispatch = (action: PickerAction) => {
-    const next = pickerReducer(state(), action);
-    setState(next);
-    return next;
-  };
-  const layout = createMemo(() =>
-    faceLayout(state().face, state().lattice, state().center, state().selection),
-  );
-  const strips = createMemo(() => peekStrips(state().face, state().selection, state().zoom));
+  const { state, dispatch, layout } = createPickerStory(props.initial, props.face, props.zoom);
   const label = createMemo(() => gridLabel(state().face, state().selection));
 
   const strip = (side: PeekSide) => (
-    // The params ride along so a play function can check what CSS painted against them.
-    <div class={AREA[side]} data-side={side} data-params={JSON.stringify(strips()[side])}>
+    <div class={AREA[side]} data-side={side}>
       <PeekStrip
         side={side}
-        params={strips()[side]}
         label={turnLabel(state().face, PEEK_TURN[side])}
         onTurn={(direction) => dispatch({ type: "turn", direction })}
       />
@@ -95,18 +75,12 @@ const Picker: Component<Args> = (props) => {
   );
 };
 
-/** Compare every strip cell's painted color with patchColor at its position. */
+/** Every strip is a turn button on its own edge. */
 const checkStrips = async (canvasElement: HTMLElement) => {
   const areas = [...canvasElement.querySelectorAll<HTMLElement>("[data-side]")];
   await expect(areas).toHaveLength(4);
-  for (const area of areas) {
-    const params = JSON.parse(area.dataset.params!) as FaceParams;
-    const positions = peekCellPositions(area.dataset.side as PeekSide);
-    const cells = within(area).getByRole("button").children;
-    await expect(cells).toHaveLength(positions.length);
-    for (const [i, { col, row }] of positions.entries())
-      await expectPainted(cells[i], patchColor(params, col, row));
-  }
+  for (const area of areas)
+    await expect(within(area).getByRole("button")).toHaveAccessibleName(/^Turn /);
 };
 
 const meta = {
@@ -119,7 +93,7 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** The four strips around the grid; click one to turn, or zoom to see them follow. */
+/** The four strips around the grid; click one to turn. */
 export const AroundGrid: Story = {};
 
 export const Zoomed: Story = { args: { zoom: 2 } };

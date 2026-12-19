@@ -1,4 +1,4 @@
-import { type Component, createMemo, createSignal, For, type ParentComponent } from "solid-js";
+import { type Component, createMemo, For, type ParentComponent } from "solid-js";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import { css, cx } from "../../styled-system/css";
@@ -8,18 +8,17 @@ import { type Face, START_FACE } from "../hsl/cube";
 import { gridLabel } from "../hsl/depth";
 import {
   faceColors,
-  faceLayout,
   type FaceParams,
   GRID_COLUMNS,
   GRID_ROWS,
   patchIndex,
   patchPosition,
 } from "../hsl/face";
-import { initialPickerState, type PickerAction, pickerReducer } from "../hsl/state";
 import type { Scheme } from "../hsl/theme";
 import { expectPainted } from "./expectPainted";
 import { FaceGrid } from "./FaceGrid";
 import { ground } from "./surface";
+import { createPickerStory } from "./storyState";
 
 const FACES: Face[] = [
   { depth: "l", x: "h", y: "s" },
@@ -33,17 +32,9 @@ const S_ON_X: Face = { depth: "h", x: "s", y: "l" };
 
 type Args = { face: Face; initial: Hsl; zoom: ZoomLevel; scheme: Scheme };
 
-// Wired to the real reducer, as HslPicker will wire it: dispatch returns the state it left.
+// Wired to the real reducer, as HslPicker wires it: dispatch returns the state it left.
 const Grid: Component<Args> = (props) => {
-  const [state, setState] = createSignal(initialPickerState(props.initial, props.face, props.zoom));
-  const dispatch = (action: PickerAction) => {
-    const next = pickerReducer(state(), action);
-    setState(next);
-    return next;
-  };
-  const layout = createMemo(() =>
-    faceLayout(state().face, state().lattice, state().center, state().selection),
-  );
+  const { state, dispatch, layout } = createPickerStory(props.initial, props.face, props.zoom);
   const label = createMemo(() => gridLabel(state().face, state().selection));
 
   return (
@@ -124,9 +115,9 @@ export const SaturationEnds: Story = {
   render: grids([0, 100].map((s) => ({ initial: { h: 210, s, l: 56 } }))),
 };
 
-/** S 64 lays 0 … 85.3 on x; picking 85.3 re-lays on 100 after the double-click interval. */
+/** S 46 lays 0 … 92 on x; picking 92 re-lays on 100 after the double-click interval. */
 export const EdgeRelay: Story = {
-  args: { face: S_ON_X },
+  args: { face: S_ON_X, initial: { h: 210, s: 46, l: 56 } },
   play: async ({ canvasElement }) => {
     const patches = within(canvasElement).getAllByRole("radio");
     const { row } = patchPosition(

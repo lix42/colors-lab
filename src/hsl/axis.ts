@@ -170,14 +170,6 @@ export const axisWindow = (
   return { values, selectedIndex, step, first: at(k0) };
 };
 
-/** The window a turn or zoom shows: the lattice laid from `value`, centered on it. */
-export const laidWindow = (
-  variable: Variable,
-  n: number,
-  zoom: ZoomLevel,
-  value: number,
-): AxisWindow => axisWindow(variable, n, layLattice(variable, n, zoom, value), value, value);
-
 /**
  * The edge rule (S and L): when the selection is on an edge patch that is the lattice's last value
  * before a range end, and that end isn't a patch, returns the lattice laid on that end and a center

@@ -38,6 +38,9 @@ export const roundHsl = (c: Hsl): Hsl => ({
 export const roundChannel = (channel: keyof Hsl, value: number): number =>
   roundHsl({ h: 0, s: 0, l: 0, [channel]: value })[channel];
 
+/** Whether two colors are the same in every channel (compare rounded colors). */
+export const sameHsl = (a: Hsl, b: Hsl): boolean => a.h === b.h && a.s === b.s && a.l === b.l;
+
 /** `"hsl(210 64% 56%)"`. Prints values as given; pass a rounded color for clean output. */
 export const toCss = (c: Hsl): string => `hsl(${c.h} ${c.s}% ${c.l}%)`;
 
