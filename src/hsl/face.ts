@@ -1,17 +1,10 @@
 import { type Hsl, roundHsl } from "../color/hsl";
 import type { Face, TurnDirection, Variable } from "./cube";
 import { depthMax } from "./depth";
-import {
-  type AxisLattice,
-  type AxisWindow,
-  axisWindow,
-  layLattice,
-  laidWindow,
-  type ZoomLevel,
-} from "./axis";
+import { type AxisLattice, type AxisWindow, axisWindow, layLattice, type ZoomLevel } from "./axis";
 
-export const GRID_COLUMNS = 5;
-export const GRID_ROWS = 7;
+export const GRID_COLUMNS = 9;
+export const GRID_ROWS = 9;
 /** Each grid axis's patch count. */
 export const GRID_SIZE = { x: GRID_COLUMNS, y: GRID_ROWS } as const;
 
@@ -32,14 +25,11 @@ export const PEEK_TURN = {
   bottom: "down",
 } as const satisfies Record<PeekSide, TurnDirection>;
 
-/**
- * Where each cell of a strip sits in its `FaceParams` (spec §3.5): a side strip has one cell per
- * grid row, indexed in the row slot; an edge strip one per column, in the column slot.
- */
-export const peekCellPositions = (side: PeekSide): SelectionMark[] =>
-  side === "left" || side === "right"
-    ? Array.from({ length: GRID_ROWS }, (_, row) => ({ col: 0, row }))
-    : Array.from({ length: GRID_COLUMNS }, (_, col) => ({ col, row: 0 }));
+/** Whether two faces paint the same colors: all nine numbers equal. */
+export const sameParams = (a: FaceParams, b: FaceParams): boolean =>
+  (["h", "s", "l"] as const).every(
+    (v) => a[v].base === b[v].base && a[v].perCol === b[v].perCol && a[v].perRow === b[v].perRow,
+  );
 
 const constant = (base: number): Affine => ({ base, perCol: 0, perRow: 0 });
 
@@ -114,36 +104,18 @@ export const faceColors = (params: FaceParams): Hsl[] =>
   });
 
 /**
- * The edge of the face each turn would show. A turn lays the lattice from the selection and
- * re-centers on it, so every window here is that one, never the stored lattice or `center`; the
- * strips then match the face that appears. Left/right cells are indexed by row, top/bottom cells
- * by column.
+ * The values at the grid's four edges, as the axis labels show them: x at the left and right
+ * columns, y at the bottom and top rows. Not min and max: a hue window can wrap (350° … 30°).
  */
-export const peekStrips = (
+export const axisEnds = (
   face: Face,
-  selection: Hsl,
-  zoom: ZoomLevel,
-): Record<PeekSide, FaceParams> => {
-  const windowOf = (variable: Variable, n: number) =>
-    laidWindow(variable, n, zoom, selection[variable]);
-
-  const depthOnX = windowOf(face.depth, GRID_COLUMNS);
-  const y = alongRows(windowOf(face.y, GRID_ROWS));
-  const sideStrip = (depth: number) =>
-    onFace(face, { depth: constant(depth), x: constant(selection[face.x]), y });
-
-  const depthOnY = windowOf(face.depth, GRID_ROWS);
-  const x = alongColumns(windowOf(face.x, GRID_COLUMNS));
-  const edgeStrip = (depth: number) =>
-    onFace(face, { depth: constant(depth), x, y: constant(selection[face.y]) });
-
-  return {
-    left: sideStrip(depthOnX.first),
-    right: sideStrip(depthOnX.first + (GRID_COLUMNS - 1) * depthOnX.step),
-    top: edgeStrip(depthOnY.first + (GRID_ROWS - 1) * depthOnY.step),
-    bottom: edgeStrip(depthOnY.first),
-  };
-};
+  params: FaceParams,
+): { left: number; right: number; bottom: number; top: number } => ({
+  left: patchColor(params, 0, 0)[face.x],
+  right: patchColor(params, GRID_COLUMNS - 1, 0)[face.x],
+  bottom: patchColor(params, 0, GRID_ROWS - 1)[face.y],
+  top: patchColor(params, 0, 0)[face.y],
+});
 
 /** `count` evenly spaced depth values over the full range, max first (hue: 359.9 to 0). */
 export const ceilingStops = (face: Face, selection: Hsl, count = 13): Hsl[] => {

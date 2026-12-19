@@ -1,12 +1,15 @@
 import { describe, expect, it } from "vite-plus/test";
+import { START_FACE, turn } from "./cube";
 import {
   depthGradient,
   depthLabel,
   depthMax,
+  faceAnnouncement,
   formatDepth,
   gridLabel,
   markerTop,
   stepDepth,
+  swapHint,
   turnLabel,
 } from "./depth";
 
@@ -60,6 +63,22 @@ describe("turnLabel", () => {
     expect(turnLabel(face, "right")).toBe("Turn right: put Hue on the slider");
     expect(turnLabel(face, "up")).toBe("Turn up: put Saturation on the slider");
     expect(turnLabel(face, "down")).toBe("Turn down: put Saturation on the slider");
+  });
+});
+
+describe("swapHint", () => {
+  it("names what each swipe swaps with the slider", () => {
+    expect(swapHint(START_FACE)).toBe("↔ H⇄L · ↕ S⇄L");
+    expect(swapHint(turn(START_FACE, "horizontal"))).toBe("↔ L⇄H · ↕ S⇄H");
+  });
+});
+
+describe("faceAnnouncement", () => {
+  it("names the slider and the grid axes", () => {
+    expect(faceAnnouncement(START_FACE)).toBe("Slider: Lightness. Grid: Hue by Saturation.");
+    expect(faceAnnouncement(turn(START_FACE, "horizontal"))).toBe(
+      "Slider: Hue. Grid: Lightness by Saturation.",
+    );
   });
 });
 

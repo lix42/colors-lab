@@ -1,20 +1,11 @@
-import { type Component, For } from "solid-js";
+import type { Component } from "solid-js";
 import { cx, sva } from "../../styled-system/css";
 import type { TurnDirection } from "../hsl/cube";
-import {
-  type FaceParams,
-  faceVars,
-  PEEK_TURN,
-  type PeekSide,
-  patchBackground,
-  peekCellPositions,
-} from "../hsl/face";
-import { focusRing } from "./surface";
+import { PEEK_TURN, type PeekSide } from "../hsl/face";
+import { focusRing, GRID_HEIGHT, GRID_WIDTH, STRIP_THICKNESS } from "./surface";
 
 export type PeekStripProps = {
   side: PeekSide;
-  /** The strip's `FaceParams`, from `peekStrips`. */
-  params: FaceParams;
   /** The turn it makes, from `turnLabel`. */
   label: string;
   onTurn: (direction: TurnDirection) => void;
@@ -25,50 +16,70 @@ export type PeekStripProps = {
 const HIT = "-10px";
 
 const strip = sva({
-  slots: ["root", "cell"],
+  slots: ["root", "chevron"],
   base: {
     root: {
       position: "relative",
       display: "flex",
-      // the grid's gap, so each cell lines up with its row or column
-      gap: "patchGap",
+      alignItems: "center",
+      justifyContent: "center",
       p: "0",
-      bgColor: "transparent",
+      bgColor: "picker.line",
+      color: "picker.muted",
       borderWidth: "0",
+      rounded: "xs",
       cursor: "pointer",
+      _hover: { color: "picker.ink" },
+      _focusVisible: { color: "picker.ink" },
       _after: { content: '""', position: "absolute", inset: HIT },
     },
-    // a patch long; the cross axis stretches to the strip's thickness
-    cell: { flex: "none", flexBasis: "patch", rounded: "xs" },
+    chevron: { w: "2.5", h: "2.5", flex: "none" },
   },
   variants: {
     side: {
-      left: { root: { flexDirection: "column", w: "3.5", _after: { right: "0" } } },
-      right: { root: { flexDirection: "column", w: "3.5", _after: { left: "0" } } },
-      top: { root: { h: "3.5", _after: { bottom: "0" } } },
-      bottom: { root: { h: "3.5", _after: { top: "0" } } },
+      left: {
+        root: { w: STRIP_THICKNESS, h: GRID_HEIGHT, _after: { right: "0" } },
+        chevron: { transform: "rotate(180deg)" },
+      },
+      right: { root: { w: STRIP_THICKNESS, h: GRID_HEIGHT, _after: { left: "0" } } },
+      top: {
+        root: { h: STRIP_THICKNESS, w: GRID_WIDTH, _after: { bottom: "0" } },
+        chevron: { transform: "rotate(-90deg)" },
+      },
+      bottom: {
+        root: { h: STRIP_THICKNESS, w: GRID_WIDTH, _after: { top: "0" } },
+        chevron: { transform: "rotate(90deg)" },
+      },
     },
   },
 });
 
 /**
- * A peek strip (spec §4.5): a button previewing the face a turn toward its side brings in. CSS paints
- * its cells from the nine `faceVars` on the button, as the grid's patches; each cell's formula is
- * written once.
+ * A peek strip (spec §4.5): a plain button on one edge of the grid that turns the cube toward its
+ * side, marked with a chevron pointing that way. It shows no colors: a turn pivots on the selection,
+ * so no color on the edge can both preview the next face and relate to the patches beside it.
  */
 export const PeekStrip: Component<PeekStripProps> = (props) => {
-  // A strip never changes side, so its classes and cell formulas are fixed at creation.
+  // A strip never changes side, so its classes are fixed at creation.
   const classes = strip({ side: props.side });
-  const cells = peekCellPositions(props.side).map(({ col, row }) => patchBackground(col, row));
   return (
     <button
       type="button"
       aria-label={props.label}
       class={cx(classes.root, focusRing)}
-      style={faceVars(props.params)}
       onClick={() => props.onTurn(PEEK_TURN[props.side])}
     >
-      <For each={cells}>{(background) => <span class={classes.cell} style={{ background }} />}</For>
+      {/* Points right; the side variant turns it toward the strip's own side. */}
+      <svg class={classes.chevron} viewBox="0 0 10 10" aria-hidden="true">
+        <path
+          d="M3.5 1.5 7 5 3.5 8.5"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.6"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </svg>
     </button>
   );
 };

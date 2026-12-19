@@ -3,7 +3,14 @@ import { createMemo, createSignal } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { toCss } from "../color/hsl";
 import { gridLabel } from "../hsl/depth";
-import { faceLayout, patchBackground, patchColor, patchIndex } from "../hsl/face";
+import {
+  faceLayout,
+  GRID_COLUMNS,
+  GRID_ROWS,
+  patchBackground,
+  patchColor,
+  patchIndex,
+} from "../hsl/face";
 import {
   initialPickerState,
   type PickerAction,
@@ -18,7 +25,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-// Wired to the real reducer, as HslPicker will wire it: dispatch returns the state it left.
+// Wired to the real reducer, as HslPicker wires it: dispatch returns the state it left.
 const renderGrid = (initial: PickerState = initialPickerState()) => {
   const [state, setState] = createSignal(initial);
   const dispatch = vi.fn((action: PickerAction) => {
@@ -50,7 +57,7 @@ describe("FaceGrid", () => {
     renderGrid();
     const group = screen.getByRole("radiogroup", { name: "Hue by Saturation at Lightness 56%" });
     expect(group).toHaveAccessibleDescription(GRID_KEYS);
-    expect(screen.getAllByRole("radio")).toHaveLength(35);
+    expect(screen.getAllByRole("radio")).toHaveLength(GRID_COLUMNS * GRID_ROWS);
   });
 
   it("checks exactly the marked patch, the only Tab stop and the only hsl() label", () => {
@@ -64,6 +71,7 @@ describe("FaceGrid", () => {
     );
     expect(patchAt(0, 0)).toHaveAccessibleName("Column 1, row 1");
     expect(patchAt(4, 6)).toHaveAccessibleName("Column 5, row 7");
+    expect(patchAt(GRID_COLUMNS - 1, GRID_ROWS - 1)).toHaveAccessibleName("Column 9, row 9");
   });
 
   it("paints patches from the container's variables, never from a color", () => {
@@ -99,7 +107,10 @@ describe("FaceGrid", () => {
   });
 
   it("turns with Shift + Arrow and keeps focus on the new marked patch", () => {
-    const { layout, patchAt, checked, actions } = renderGrid();
+    // S and L 50 lie mid-range at 1×, so the selection is the middle patch on both faces
+    const { layout, patchAt, checked, actions } = renderGrid(
+      initialPickerState({ h: 210, s: 50, l: 50 }),
+    );
     const { col, row } = layout().mark;
     patchAt(col, row).focus();
     fireEvent.keyDown(document.activeElement!, { key: "ArrowRight" }); // mark off center
@@ -148,16 +159,17 @@ describe("FaceGrid", () => {
   });
 
   describe("the edge rule after a pick", () => {
-    // Saturation on x: S 64 at 1× lays 0, 21.3, 42.7, 64, 85.3, so 85.3 is an edge patch less
-    // than a step from 100 (spec §3.4).
+    // Saturation on x: S 46 at 1× lays 0, 11.5, … 92 (the window shows 0, so it anchors there), so
+    // 92 is an edge patch less than a step, but at least half a nominal step, from 100 (spec §3.4).
     const sOnX = (): PickerState =>
-      initialPickerState({ h: 210, s: 64, l: 56 }, { depth: "h", x: "s", y: "l" });
+      initialPickerState({ h: 210, s: 46, l: 56 }, { depth: "h", x: "s", y: "l" });
+    const EDGE = GRID_COLUMNS - 1;
 
     it("dispatches reachEnd with the state the pick left after the double-click interval", () => {
       vi.useFakeTimers();
       const { patchAt, layout, actions, dispatch } = renderGrid(sOnX());
       const { row } = layout().mark;
-      fireEvent.click(patchAt(4, row));
+      fireEvent.click(patchAt(EDGE, row));
       const after = dispatch.mock.results[0].value;
 
       vi.advanceTimersByTime(EDGE_RELAY_DELAY - 1);
@@ -165,11 +177,11 @@ describe("FaceGrid", () => {
       vi.advanceTimersByTime(1);
       expect(actions()[1]).toEqual({ type: "reachEnd", after });
       // re-laid on 100: the selection slid one column toward the middle
-      expect(patchAt(3, row)).toHaveAttribute("aria-checked", "true");
-      expect(patchAt(4, row)).toHaveAccessibleName(`Column 5, row ${row + 1}`);
+      expect(patchAt(EDGE - 1, row)).toHaveAttribute("aria-checked", "true");
+      expect(patchAt(EDGE, row)).toHaveAccessibleName(`Column ${EDGE + 1}, row ${row + 1}`);
 
       // 100 is a patch now, so an edge pick there has nothing to re-lay: no timer.
-      fireEvent.click(patchAt(4, row));
+      fireEvent.click(patchAt(EDGE, row));
       vi.advanceTimersByTime(EDGE_RELAY_DELAY);
       expect(actions().map((a) => a.type)).toEqual(["pick", "reachEnd", "pick"]);
     });
@@ -179,17 +191,17 @@ describe("FaceGrid", () => {
       const { patchAt, layout, actions, unmount } = renderGrid(sOnX());
       const { row } = layout().mark;
 
-      fireEvent.click(patchAt(4, row));
-      fireEvent.dblClick(patchAt(4, row));
+      fireEvent.click(patchAt(EDGE, row));
+      fireEvent.dblClick(patchAt(EDGE, row));
       vi.advanceTimersByTime(EDGE_RELAY_DELAY);
       expect(actions().map((a) => a.type)).toEqual(["pick"]);
 
-      fireEvent.click(patchAt(4, row));
+      fireEvent.click(patchAt(EDGE, row));
       fireEvent.click(patchAt(2, row)); // not an edge patch: no timer of its own
       vi.advanceTimersByTime(EDGE_RELAY_DELAY);
       expect(actions().map((a) => a.type)).toEqual(["pick", "pick", "pick"]);
 
-      fireEvent.click(patchAt(4, row));
+      fireEvent.click(patchAt(EDGE, row));
       unmount();
       vi.advanceTimersByTime(EDGE_RELAY_DELAY);
       expect(actions().map((a) => a.type)).toEqual(["pick", "pick", "pick", "pick"]);

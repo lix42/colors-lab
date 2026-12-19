@@ -25,10 +25,22 @@ the narrative beside it. Append entries (`tasks log <id> "…"`); don't rewrite 
 - **peek-zoom:** patch size and gap are Panda tokens `sizes.patch` (48px) and
   `spacing.patchGap` (4px); the grid, the strips and the surface texture all use
   them, so change them there. `PeekStrip` and `ZoomControl` take callbacks
-  (`onTurn`, `onZoom`), not `dispatch`. Pure helpers: `PEEK_TURN` and
-  `peekCellPositions` in `face.ts`; `turnLabel` in `depth.ts`; `MIN_ZOOM`,
+  (`onTurn`, `onZoom`), not `dispatch`. Pure helpers: `PEEK_TURN` in
+  `face.ts`; `turnLabel` in `depth.ts`; `MIN_ZOOM`,
   `MAX_ZOOM`, `zoomBy` (the reducer's clamp) and `zoomLabel` in `axis.ts`.
   Stories check painted colors with `expectPainted` (`src/picker/expectPainted.ts`).
+- **compose:** mount `HslPicker` (`src/picker/HslPicker.tsx`): `value` +
+  `onChange` (controlled) or `initialColor` (uncontrolled), `onConfirm`,
+  `onCancel`; colors come back rounded. It is a labelled `<section>`, at most
+  `PICKER_MAX_WIDTH` (430px) wide and filling its container; modal behavior
+  (focus trap, Escape, returning focus) belongs to the page that opens it. The
+  grid is 9 × 9 and the patches follow the card's width: `PickerFace` overrides
+  `--sizes-patch` on its card, so the 48px token applies only outside it. Peek
+  strips are plain turn buttons. Grid extent and strip thickness are shared
+  constants in `surface.ts` (`GRID_WIDTH`, `GRID_HEIGHT`, `STRIP_THICKNESS`).
+  Turn, zoom and the panel reach `PickerFace` as callbacks (`onTurn`, `onZoom`,
+  `onToggle`) for picker/transitions to reroute. Stories build reducer-wired
+  state with `createPickerStory` (`src/picker/storyState.ts`).
 
 ## theme
 
@@ -85,12 +97,20 @@ the narrative beside it. Append entries (`tasks log <id> "…"`); don't rewrite 
 
 ## compose
 
-**Status:** not started
-**Updated:** 2026-10-20
+**Status:** done
+**Updated:** 2026-12-18
 
 - 2026-10-19: filed. Goal: public HslPicker: controlled/uncontrolled, confirm/cancel, live region
 - 2026-10-20: plan revised: memos are faceLayout / peekStrips / ceilingStops; screenScheme is fed by faceCells on commit (spec §7.1).
 - 2026-10-20: plan revised after review: screenScheme is a memo over the displayed state fed by faceColors(params), not faceCells on commit; it follows picks, moves, depth steps and committed turns/zooms, never a transition's preview (spec §7).
+- 2026-12-15: Started. Agreed plan: pure axisEnds (face.ts), swapHint and faceAnnouncement (depth.ts); surface.ts splits into surface (color) and texture, the texture drawn on a layer behind the grid region spanning the card (clipped by it) and offset by strip + gap + half a patch, so dots sit in patch gaps with no measuring; PickerFace (sva: root, depthLabel, gridRegion, axisLabel, footer, hint) takes state, layout, strips, dispatch and onTurn/onZoom/onToggle callbacks (transitions reroutes those); HslPicker is a <section> labelled by its 'HSL color' title (modal behavior belongs to the palette host), owns state/view/dispatch per spec §4.1, memoizes the scheme string apart from the tint, sets data-scheme and --ground/--surface, close → onCancel, confirm filled with the selection (name 'Confirm hsl(…)'), aria-live announcement only on face change. 'Double-click zooms' test moves to gesture-wiring.
+- 2026-12-15: Implemented. Pure: axisEnds (face.ts; left/right/bottom/top as shown, not sorted, since hue wraps), swapHint and faceAnnouncement (depth.ts), sameHsl (color/hsl.ts). surface.ts splits into surface (color) and texture; DepthPanel and the Theme story compose both. PickerFace.tsx: sva (root, depthLabel, gridRegion, plane, textureLayer, axisLabel, axisName, footer, hint); the card is isolation:isolate + overflow:hidden; the texture layer sits in the plane, inset -100vmax, z-index -1, --texture-origin = 100vmax + strip (sizes.3.5) + gap (spacing.2) + patch/2 — Panda emits the custom property with token() resolved (checked in the built CSS). Props state/layout/strips/dispatch + onTurn/onZoom/onToggle callbacks (Deviation). HslPicker.tsx: <section aria-labelledby> titled 'HSL color' (PICKER_TITLE), DEFAULT_COLOR; view memo = syncLattice(state with displayed selection); dispatch stores only a new state and calls onChange only when sameHsl says the selection changed; screen memo seeded light passes its previous scheme back; scheme string memo; tinted from tintedSurface; confirm aria-label 'Confirm hsl(…)' (a hidden 'Confirm ' span didn't join the name in jsdom), role=status announcer (ZoomControl's level is also aria-live, so tests query role=status). Tests: 14 in HslPicker.test.tsx (no user-event installed, so the jsdom tab-order test checks tabbable elements in document order, all tabindex 0; the TabOrder story presses real Tab). Stories: Picker/PickerFace (Composed, Zoomed, HueOnTheSlider, DarkScheme; play compares all 35 patches with patchColor), Picker/HslPicker (Uncontrolled, DarkStart, Controlled, TabOrder; play checks the marked patch and confirm are painted with the selection). Browser (built Storybook): axe clean on all 8 stories; Tab story ends on Confirm; panel opens over ceiling + grid region with the slider focused, Escape returns focus to the ceiling; dots land in patch gaps (tile center at grid.x + 50). Note: the default color opens in the dark scheme (its 1× grid's mean L* is above 55). Docs: spec §2 layout, §4.1, §4.2, §7 texture, §8, §10; compose.md; gesture-wiring.md takes the double-click zoom test.
+- 2026-12-16: Changed with the user after looking at the stories: (1) the ceiling wasn't centered on the grid (72% of the region, which includes the y-axis label); it is now as wide as the grid (GRID_COLUMNS patches + gaps) and the grid region's columns are 1fr auto 1fr, so the grid sits at the card's center under it. (2) Peek strips now show the new face one depth step from the selection (laidWindow at selectedIndex ± 1, clamped, so a range end shows itself) instead of the window ends, which at 1x were pure black/white or hues half the wheel away. Requirements, spec §3.5/§4.3 and face.test.ts updated.
+- 2026-12-16: Strips changed again with the user (option 2 of 3; fallback is plain turn buttons, option 3): the one-step preview still confused, because a turn pivots on the selection, so any preview of the next face is unrelated to the patches beside the strip. Each strip is now the depth variable's full range at the selection (ceilingStops, the ceiling's gradient), down on the side strips and right-to-left on the top/bottom ones. peekStrips and peekCellPositions are gone from face.ts; PeekStrip takes a gradient; PickerFace memoizes stops and both gradients and passes the vertical one to DepthControl, which now takes it as a prop instead of computing it. Requirements, spec §2/§3.5/§4.1/§4.2/§4.5/§7/§10 updated.
+- 2026-12-16: The ramp strips (option 2) repeated the ceiling on every edge and confused more, so per the user's fallback the strips are now option 3: plain picker.line turn buttons with an aria-hidden chevron toward their side (muted, ink on hover/focus), no colors. The option-2 plumbing is reverted: DepthControl computes its own gradient again and depthGradient has no direction. peekStrips/peekCellPositions stay removed. Requirements (glossary, strip definition, zoom note, decisions table), spec §3.5/§4.1/§4.5/§7/§10 and compose.md updated.
+- 2026-12-16: With the user: the grid is now 9 x 9 (GRID_COLUMNS = GRID_ROWS = 9) and the patches fill the width. PickerFace's card is a size container that overrides --sizes-patch with clamp(16px, (100cqi - y-axis columns - strips and gaps - 8 gaps) / 9, 48px); every token(sizes.patch) use (grid, strips, ceiling, texture) follows. ~21 px patches on a 390 px phone, 29 px at the 430 px max (HslPicker root is now w: full, maxW 430px; paddings trimmed to 3). The y-axis label is vertical in a 16 px column. Tests with 5 x 7 numbers were rewritten (face, FaceGrid: edge rule now on S 46 → 0 … 92; state.test by a helper agent); EdgeRelay story moved to S 46. New task picker/press-drag-select for touch selection on small patches. Requirements (grid, patch size, steps, open questions) and spec §3.4/§4.2/§4.3/§4.4/§11 updated.
+- 2026-12-18: /simplify: the grid's width and height, the strip thickness and the picker's 430 px max are shared constants in surface.ts (GRID_WIDTH, GRID_HEIGHT, STRIP_THICKNESS, PICKER_MAX_WIDTH), used by PeekStrip, Ceiling, PickerFace and the stories; PickerFace names its plane and region gaps, which PATCH and GRID_INSET reuse. Stories share createPickerStory (src/picker/storyState.ts). HslPicker: dispatch runs in one batch (a controlled parent's value lands in the same update), selection and its CSS string are memos, and the scheme reads a params memo with sameParams (new in face.ts), so a pick on the lattice no longer recomputes faceColors. PickerFace: AxisLabel component for both axis labels; callbacks passed straight through. laidWindow, unused outside tests since peekStrips went, moved into axis.test.ts. Skipped: moving each strip's grid area into PeekStrip (couples it to PickerFace's template); folding onTurn/onZoom/onToggle into dispatch (transitions reroutes them); memoizing the per-face label strings (cheap, DOM unchanged).
+- 2026-12-18: Shipped: HslPicker and PickerFace, 9 × 9 grid with width-filling patches, plain chevron peek strips. Verified: vp check, vp test (1650), vp build, build-storybook; browser at 390 px and 1000 px (grid, ceiling and strips share one width; pick, turn and controlled pick work). Ship review: bugs, tests, conventions, types, docs; two re-review rounds, clean. Fixed in review: DEFAULT_COLOR now owned by state.ts; tests for controlled rounding, the depth slider staying on a controlled parent's value, and all nine sameParams numbers; doc examples and counts updated for 9 columns. For dependents: palette/page mounts HslPicker and owns the dialog behavior; picker/transitions reroutes onTurn/onZoom/onToggle; picker/press-drag-select handles touch on small patches.
 
 ## transitions
 
@@ -105,3 +125,10 @@ the narrative beside it. Append entries (`tasks log <id> "…"`); don't rewrite 
 **Updated:** 2026-10-19
 
 - 2026-10-19: filed. Goal: useGestures.ts: tracked drag and pinch, panel drag, wheel, dblclick
+
+## press-drag-select
+
+**Status:** not started
+**Updated:** 2026-12-16
+
+- 2026-12-16: filed. Goal: Touch selection on small patches: press, drag a live preview across the grid, release to pick

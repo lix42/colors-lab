@@ -24,6 +24,19 @@ export const gridLabel = (face: Face, selection: Hsl): string =>
 export const turnLabel = (face: Face, direction: TurnDirection): string =>
   `Turn ${direction}: put ${VARIABLES[turn(face, axisOf(direction)).depth].name} on the slider`;
 
+const letter = (variable: Variable): string => variable.toUpperCase();
+
+/**
+ * The swap hint under the grid: what each swipe direction puts on the slider, "↔ H⇄L · ↕ S⇄L".
+ * A horizontal turn swaps depth with x, a vertical one depth with y.
+ */
+export const swapHint = (face: Face): string =>
+  `↔ ${letter(face.x)}⇄${letter(face.depth)} · ↕ ${letter(face.y)}⇄${letter(face.depth)}`;
+
+/** What the live region says after a turn: "Slider: Hue. Grid: Lightness by Saturation." */
+export const faceAnnouncement = (face: Face): string =>
+  `Slider: ${VARIABLES[face.depth].name}. Grid: ${VARIABLES[face.x].name} by ${VARIABLES[face.y].name}.`;
+
 /** The ceiling and slider-track gradient from `ceilingStops` (max first, so max is at the top). */
 export const depthGradient = (stops: Hsl[]): string =>
   `linear-gradient(to bottom, ${stops.map(toCss).join(", ")})`;

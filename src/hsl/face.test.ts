@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vite-plus/test";
 import { type Hsl, roundHsl } from "../color/hsl";
-import { axisOf, type Face, START_FACE, turn, type Variable } from "./cube";
+import { axisOf, type Face, START_FACE, type Variable } from "./cube";
 import {
+  axisEnds,
   ceilingStops,
   faceColors,
   faceLayout,
@@ -13,12 +14,10 @@ import {
   patchColor,
   patchIndex,
   patchPosition,
+  sameParams,
   PEEK_TURN,
-  type PeekSide,
-  peekCellPositions,
-  peekStrips,
 } from "./face";
-import { axisWindow, laidWindow, layLattice, type ZoomLevel } from "./axis";
+import { axisWindow, layLattice, type ZoomLevel } from "./axis";
 
 const ALL_FACES: Face[] = [
   { depth: "l", x: "h", y: "s" },
@@ -89,7 +88,7 @@ describe("faceLayout + patchColor", () => {
   });
 
   it("puts the y maximum on the top row and the depth constant", () => {
-    // S 50 is on the nominal 7-row grid, so the rows run from 100 down to 0
+    // S 50 is on the nominal 9-row grid, so the rows run from 100 down to 0
     const { params } = layout(START_FACE, { h: 210, s: 50, l: 56 }, { h: 210, s: 50, l: 56 }, 0);
     expect(patchColor(params, 0, 0).s).toBe(100);
     expect(patchColor(params, 0, GRID_ROWS - 1).s).toBe(0);
@@ -97,10 +96,10 @@ describe("faceLayout + patchColor", () => {
   });
 
   it("leaves hue bases unnormalized", () => {
-    // x: zoom 3, step 9 through 5, window from 5 − 2 · 9; y: hue on rows with the top row past 360
+    // x: zoom 3, step 5 through 5, window from 5 − 4 · 5; y: hue on rows with the top row past 360
     expect(
       layout(START_FACE, { h: 5, s: 50, l: 50 }, { h: 5, s: 50, l: 50 }, 3).params.h.base,
-    ).toBe(-13);
+    ).toBe(-15);
     const onY = layout(
       { depth: "l", x: "s", y: "h" },
       { h: 355, s: 50, l: 50 },
@@ -113,44 +112,48 @@ describe("faceLayout + patchColor", () => {
 });
 
 describe("faceLayout: a center apart from the selection", () => {
-  const sel = { h: 210, s: 64, l: 56 };
-  // S on x at zoom 2: 0 is out of reach from 64, so the lattice runs from 100 in steps of 6
+  // S on x every 5 from 0, so a window of 9 spans 40; L on y as laid from 56
+  const lattice = { x: { origin: 0, step: 5 }, y: layLattice("l", GRID_ROWS, 0, 56) };
   const face: Face = { depth: "h", x: "s", y: "l" };
+  const at = (center: number, s: number) =>
+    faceLayout(face, lattice, { h: 210, s: center, l: 56 }, { h: 210, s, l: 56 });
 
   it("lays the grid out around the center, with the selection mark on the selection", () => {
-    const { params, mark } = layout(face, { ...sel, s: 52 }, sel, 2);
-    expect(params.s.base).toBe(40); // 40, 46, 52, 58, 64
+    const { params, mark } = at(50, 60);
+    expect(params.s.base).toBe(30); // 30, 35, … 70
+    expect(mark.col).toBe(6);
+  });
+
+  it("re-centers when the selection is above the window", () => {
+    // center 15: the window is 0 … 40, and 60 is above it
+    const { params, mark } = at(15, 60);
+    expect(params.s.base).toBe(40); // centered on 60: 40 … 80
     expect(mark.col).toBe(4);
   });
 
-  it("re-centers when the selection is outside the window", () => {
-    const { params, mark } = layout(face, { ...sel, s: 20 }, sel, 2);
-    expect(params.s.base).toBe(52); // centered on 64: 52 … 76
-    expect(mark.col).toBe(2);
-  });
-
   it("re-centers when the selection is below the window, keeping the mark on the grid", () => {
-    // center 90: the window is 76 … 100, and 64 is below it
-    const { params, mark } = layout(face, { ...sel, s: 90 }, sel, 2);
-    expect(params.s.base).toBe(52);
-    expect(mark.col).toBe(2);
+    // center 90: the window is 60 … 100, and 30 is below it
+    const { params, mark } = at(90, 30);
+    expect(params.s.base).toBe(10);
+    expect(mark.col).toBe(4);
   });
 
   it("keeps the selection on an edge patch when the center sits above it", () => {
-    const { params, mark } = layout(face, { ...sel, s: 76 }, sel, 2);
-    expect(params.s.base).toBe(64);
+    const { params, mark } = at(80, 60);
+    expect(params.s.base).toBe(60);
     expect(mark.col).toBe(0);
   });
 
   it("uses the stored lattice, not one laid from the current selection", () => {
-    // laid from S 64 at 1× (0, 21.3, 42.7, 64, 85.3); then 21.3 is picked
-    const lattice = {
+    // laid from S 64 at 1× (4, 16, 28, … 100); then 16 is picked
+    const sel = { h: 210, s: 64, l: 56 };
+    const laid = {
       x: layLattice("s", GRID_COLUMNS, 0, 64),
       y: layLattice("l", GRID_ROWS, 0, 56),
     };
-    const picked = { ...sel, s: 21.3 };
+    const picked = { ...sel, s: 16 };
     const before = layout(face, sel, sel, 0);
-    const after = faceLayout(face, lattice, sel, picked);
+    const after = faceLayout(face, laid, sel, picked);
     expect(after.params).toEqual(before.params);
     expect(after.mark.col).toBe(1);
     expect(patchColor(after.params, after.mark.col, after.mark.row)).toEqual(picked);
@@ -159,9 +162,9 @@ describe("faceLayout: a center apart from the selection", () => {
 
 describe("faceLayout: selection mark", () => {
   it("is at the selection's column and row", () => {
-    // zoom 0: hue runs through 216 (column 2 of 5); saturation 50 is the middle row of 7
+    // zoom 0: hue runs through 216 (column 4 of 9); saturation 50 is the middle row of 9
     const { mark } = layout(START_FACE, { h: 216, s: 50, l: 56 }, { h: 216, s: 50, l: 56 }, 0);
-    expect(mark).toEqual({ col: 2, row: 3 });
+    expect(mark).toEqual({ col: 4, row: 4 });
   });
 
   it("sits on the top row for S 100 and the bottom row for S 0", () => {
@@ -213,68 +216,42 @@ describe("faceColors", () => {
   });
 });
 
-describe("PEEK_TURN and peekCellPositions", () => {
-  it("a strip with a cell per row turns sideways; one with a cell per column turns upright", () => {
-    for (const side of ["left", "right", "top", "bottom"] as const) {
-      const cells = peekCellPositions(side);
-      const perRow = cells.every(({ col, row }, i) => col === 0 && row === i);
-      const perColumn = cells.every(({ col, row }, i) => col === i && row === 0);
-      expect(perRow || perColumn).toBe(true);
-      expect(cells).toHaveLength(perRow ? GRID_ROWS : GRID_COLUMNS);
-      expect(axisOf(PEEK_TURN[side])).toBe(perRow ? "horizontal" : "vertical");
-    }
+describe("axisEnds", () => {
+  const ends = (face: Face, selection: Hsl) =>
+    axisEnds(
+      face,
+      faceLayout(face, layFaceLattice(face, selection, 0), selection, selection).params,
+    );
+
+  it("reads x at the outer columns and y at the bottom and top rows", () => {
+    // S at 1× runs through 64 and anchors on 100 (spec §3.4): 4 … 100. Hue spans the circle in
+    // 40° steps, 210 ± 160, so the right end wraps past 360.
+    expect(ends(START_FACE, { h: 210, s: 64, l: 56 })).toEqual({
+      left: 50,
+      right: 10,
+      bottom: 4,
+      top: 100,
+    });
+  });
+
+  it("keeps a wrapping hue window's ends as shown, not sorted", () => {
+    const face: Face = { depth: "l", x: "s", y: "h" };
+    expect(ends(face, { h: 350, s: 64, l: 56 })).toEqual({
+      left: 4,
+      right: 100,
+      bottom: 190,
+      top: 150,
+    });
   });
 });
 
-describe("peekStrips", () => {
-  it.each(cases)(`${name}: each strip matches its axisWindow definition`, (face, zoom, sel) => {
-    // strips ignore the stored lattice and `center`: they use the windows a turn would lay
-    const strips = peekStrips(face, sel, zoom);
-    const depthX = laidWindow(face.depth, GRID_COLUMNS, zoom, sel[face.depth]).values;
-    const depthY = laidWindow(face.depth, GRID_ROWS, zoom, sel[face.depth]).values;
-    const ys = laidWindow(face.y, GRID_ROWS, zoom, sel[face.y]).values;
-    const xs = laidWindow(face.x, GRID_COLUMNS, zoom, sel[face.x]).values;
-    const cell = (depth: number, v: Variable, value: number) =>
-      roundHsl(withVar(withVar(sel, face.depth, depth), v, value));
-    // cell i at the position the strip component paints it from
-    const at = (side: PeekSide, i: number) => {
-      const { col, row } = peekCellPositions(side)[i];
-      return patchColor(strips[side], col, row);
-    };
-    for (let i = 0; i < GRID_ROWS; i++) {
-      const y = ys[GRID_ROWS - 1 - i];
-      expect(at("left", i)).toEqual(cell(depthX[0], face.y, y));
-      expect(at("right", i)).toEqual(cell(depthX[GRID_COLUMNS - 1], face.y, y));
-    }
-    for (let i = 0; i < GRID_COLUMNS; i++) {
-      expect(at("top", i)).toEqual(cell(depthY[GRID_ROWS - 1], face.x, xs[i]));
-      expect(at("bottom", i)).toEqual(cell(depthY[0], face.x, xs[i]));
-    }
-  });
-
-  it.each(cases)(`${name}: strips match the edges of the face a turn shows`, (face, zoom, sel) => {
-    const strips = peekStrips(face, sel, zoom);
-    // a turn lays the lattice from the selection and re-centers on it
-    const sideways = layout(turn(face, "horizontal"), sel, sel, zoom).params;
-    const upright = layout(turn(face, "vertical"), sel, sel, zoom).params;
-    for (let row = 0; row < GRID_ROWS; row++) {
-      expect(patchColor(strips.left, 0, row)).toEqual(patchColor(sideways, 0, row));
-      expect(patchColor(strips.right, 0, row)).toEqual(patchColor(sideways, GRID_COLUMNS - 1, row));
-    }
-    for (let col = 0; col < GRID_COLUMNS; col++) {
-      expect(patchColor(strips.top, col, 0)).toEqual(patchColor(upright, col, 0));
-      expect(patchColor(strips.bottom, col, 0)).toEqual(patchColor(upright, col, GRID_ROWS - 1));
-    }
-  });
-
-  it("indexes side strips by row and edge strips by column", () => {
-    const strips = peekStrips(START_FACE, { h: 210, s: 64, l: 56 }, 2);
-    for (const v of ["h", "s", "l"] as const) {
-      expect(strips.left[v].perCol).toBe(0);
-      expect(strips.right[v].perCol).toBe(0);
-      expect(strips.top[v].perRow).toBe(0);
-      expect(strips.bottom[v].perRow).toBe(0);
-    }
+describe("PEEK_TURN", () => {
+  it("turns toward the strip's own side: the side strips sideways, the edge strips upright", () => {
+    expect(PEEK_TURN).toEqual({ left: "left", right: "right", top: "up", bottom: "down" });
+    expect(axisOf(PEEK_TURN.left)).toBe("horizontal");
+    expect(axisOf(PEEK_TURN.right)).toBe("horizontal");
+    expect(axisOf(PEEK_TURN.top)).toBe("vertical");
+    expect(axisOf(PEEK_TURN.bottom)).toBe("vertical");
   });
 });
 
@@ -296,6 +273,32 @@ describe("ceilingStops", () => {
   it("runs hue from 359.9 to 0", () => {
     const stops = ceilingStops({ depth: "h", x: "s", y: "l" }, { h: 210, s: 64, l: 56 }, 5);
     expect(stops.map((c) => c.h)).toEqual([359.9, 269.9, 180, 90, 0]);
+  });
+});
+
+describe("sameParams", () => {
+  const params = (selection: Hsl) => {
+    const lattice = layFaceLattice(START_FACE, selection, 0);
+    return faceLayout(START_FACE, lattice, selection, selection).params;
+  };
+
+  it("holds for a pick on the lattice, which leaves the face as it was", () => {
+    const start = { h: 210, s: 64, l: 56 };
+    const lattice = layFaceLattice(START_FACE, start, 0);
+    const before = faceLayout(START_FACE, lattice, start, start).params;
+    // one patch right and up: h 250, s 76 on the same lattice
+    const picked = { h: 250, s: 76, l: 56 };
+    expect(sameParams(before, faceLayout(START_FACE, lattice, start, picked).params)).toBe(true);
+  });
+
+  it("fails when any one of the nine numbers differs", () => {
+    const base = params({ h: 210, s: 64, l: 56 });
+    for (const v of ["h", "s", "l"] as const) {
+      for (const k of ["base", "perCol", "perRow"] as const) {
+        const changed = { ...base, [v]: { ...base[v], [k]: base[v][k] + 1 } };
+        expect(sameParams(base, changed), `${v}.${k}`).toBe(false);
+      }
+    }
   });
 });
 
@@ -324,7 +327,7 @@ describe("faceVars", () => {
     expect(Object.keys(vars).sort()).toEqual(
       ["h", "s", "l"].flatMap((v) => [`--${v}-base`, `--${v}-col`, `--${v}-row`]).sort(),
     );
-    expect(vars).toMatchObject({ "--h-base": -13, "--h-col": 9, "--h-row": 0, "--l-base": 56 });
+    expect(vars).toMatchObject({ "--h-base": -15, "--h-col": 5, "--h-row": 0, "--l-base": 56 });
   });
 });
 

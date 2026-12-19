@@ -3,7 +3,7 @@ import { cx, sva } from "../../styled-system/css";
 import { contrastInk, type Hsl, toCss, toHex } from "../color/hsl";
 import type { Face, Variable } from "../hsl/cube";
 import { depthLabel, depthMax, formatDepth, stepDepth } from "../hsl/depth";
-import { focusRing, inkOnColor, surface } from "./surface";
+import { focusRing, inkOnColor, surface, texture } from "./surface";
 
 // The range input's pseudo-elements need one rule per engine: a selector list would drop the whole
 // rule in the engine that doesn't know the other's pseudo-element.
@@ -161,7 +161,7 @@ export const DepthPanel: Component<DepthPanelProps> = (props) => {
 
   return (
     <div
-      class={cx(surface, classes.root)}
+      class={cx(surface, texture, classes.root)}
       style={{ "--selection-color": toCss(props.selection) }}
       onKeyDown={onKeyDown}
     >

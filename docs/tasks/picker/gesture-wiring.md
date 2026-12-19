@@ -33,7 +33,8 @@ Spec [ยง5](../../hsl-picker/design-spec.md#5-interaction-and-input-handling), [ย
 ## How to Verify
 
 `vp test`: wheel and dblclick dispatch through the controller (jsdom can
-synthesize these). Drag and pinch recognition is covered by `cube/gestures`; verify
+synthesize these), including the `HslPicker` test that a double-click on a
+patch zooms (moved here from `picker/compose`, which has no dblclick wiring). Drag and pinch recognition is covered by `cube/gestures`; verify
 on a real touch device and trackpad in Storybook: drag turns and settles, pinch
 zooms across levels, a drag never picks the patch under the finger, the ceiling
 drag opens and closes the panel without the button's click toggling it back.

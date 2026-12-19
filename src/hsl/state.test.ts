@@ -20,7 +20,7 @@ const ZOOMS: ZoomLevel[] = [0, 1, 2, 3, 4];
 const laidOut = (selection: Hsl, face?: Face, zoom?: ZoomLevel): PickerState =>
   initialPickerState(selection, face, zoom);
 
-/** S on x and L on y, so the S edge rule plays out on the 5 columns. */
+/** S on x and L on y, so the S edge rule plays out on the 9 columns. */
 const S_ON_X: Face = { depth: "h", x: "s", y: "l" };
 
 /** START_FACE turned vertical: depth s, x h, y l — puts l on a grid axis. */
@@ -41,19 +41,21 @@ const rows = (state: PickerState): number[] => {
   return Array.from({ length: GRID_ROWS }, (_, row) => patchColor(params, 0, row)[state.face.y]);
 };
 
-/** Zoom 1, hue through 210 at 36° (window 138 … 282), then a host value of 354: on the lattice, off the window. */
+/** Zoom 1, hue through 210 at 20° (window 130 … 290), then a host value of 350: on the lattice, off the window. */
 const offWindow = (): PickerState => ({
   ...laidOut({ h: 210, s: 64, l: 56 }, START_FACE, 1),
-  selection: { h: 354, s: 64, l: 56 },
+  selection: { h: 350, s: 64, l: 56 },
 });
 
 describe("initialPickerState", () => {
   it("starts on START_FACE, zoom 0, collapsed, hsl(210 64% 56%), with the lattice laid", () => {
-    // x: hue through 210 at 72°; y: S 64 from 0 in steps of 16 (0 … 96)
+    // x: hue through 210 at 360 / 9 = 40°. y: S 64, nominal step 100 / 8 = 12.5; from 0 the step
+    // is 64 / ⌈5.12⌉ = 10.67 and the window (10.7 … 96) misses 0; from 100 it is 36 / ⌈2.88⌉ = 12
+    // and the window (4, 16, … 100) shows 100, so 100 wins
     expect(initialPickerState()).toEqual({
       face: START_FACE,
       selection: { h: 210, s: 64, l: 56 },
-      lattice: { x: { origin: 210, step: 72 }, y: { origin: 0, step: 16 } },
+      lattice: { x: { origin: 210, step: 40 }, y: { origin: 100, step: 12 } },
       center: { h: 210, s: 64, l: 56 },
       zoom: 0,
       expanded: false,
@@ -80,8 +82,11 @@ describe("pick", () => {
   it("on a patch keeps the lattice and center, so the grid doesn't move", () => {
     const state = { ...initialPickerState(), zoom: 2 as ZoomLevel, expanded: true };
     const laid = { ...state, lattice: layFaceLattice(START_FACE, state.selection, 2) };
-    const next = pickerReducer(laid, { type: "pick", color: { h: 228, s: 72, l: 56 } });
-    expect(next.selection).toEqual({ h: 228, s: 72, l: 56 });
+    // zoom 2: hue through 210 at 10° (170 … 250). S 64, nominal 3.125: from 0 64 / 21 = 3.048, from
+    // 100 36 / 12 = 3; neither window shows its end, so the larger step, from 0 (51.8 … 76.2).
+    // Two patches right and up: 230, and S index 23, 23 · 64 / 21 = 70.1
+    const next = pickerReducer(laid, { type: "pick", color: { h: 230, s: 70.1, l: 56 } });
+    expect(next.selection).toEqual({ h: 230, s: 70.1, l: 56 });
     expect(next.lattice).toBe(laid.lattice);
     expect(next.center).toBe(laid.center);
     expect(next.face).toBe(laid.face);
@@ -93,21 +98,22 @@ describe("pick", () => {
 
   it("after a host value off the window, keeps the window that value shows", () => {
     const shown = syncLattice(offWindow());
-    expect(columns(shown)).toEqual([282, 318, 354, 30, 66]);
-    const next = pickerReducer(shown, { type: "pick", color: { h: 66, s: 64, l: 56 } });
-    expect(columns(next)).toEqual([282, 318, 354, 30, 66]);
-    expect(markOf(next).col).toBe(4);
+    expect(columns(shown)).toEqual([270, 290, 310, 330, 350, 10, 30, 50, 70]);
+    const next = pickerReducer(shown, { type: "pick", color: { h: 70, s: 64, l: 56 } });
+    expect(columns(next)).toEqual([270, 290, 310, 330, 350, 10, 30, 50, 70]);
+    expect(markOf(next).col).toBe(8);
   });
 
   it("stores roundHsl of the color, and re-lays an axis it isn't on", () => {
+    // neither 5.6 nor 50 is on the default lattices (hue … 330, 10 …; S 4, 16, … 100), so both re-lay
     const next = pickerReducer(initialPickerState(), {
       type: "pick",
-      color: { h: 725.55, s: 100.04, l: 33.33 },
+      color: { h: 725.55, s: 49.96, l: 33.33 },
     });
-    expect(next.selection).toEqual({ h: 5.6, s: 100, l: 33.3 });
+    expect(next.selection).toEqual({ h: 5.6, s: 50, l: 33.3 });
     expect(onLattice("h", next.lattice.x, 5.6)).toBe(true);
-    expect(onLattice("s", next.lattice.y, 100)).toBe(true);
-    expect(next.center).toEqual({ h: 5.6, s: 100, l: 56 });
+    expect(onLattice("s", next.lattice.y, 50)).toBe(true);
+    expect(next.center).toEqual({ h: 5.6, s: 50, l: 56 });
   });
 });
 
@@ -121,13 +127,14 @@ describe("syncLattice", () => {
     const state = offWindow();
     const next = syncLattice(state);
     expect(next.lattice).toBe(state.lattice);
-    expect(next.center).toEqual({ h: 354, s: 64, l: 56 });
+    expect(next.center).toEqual({ h: 350, s: 64, l: 56 });
   });
 
   it("re-lays and re-centers only the axis a host value isn't on", () => {
     const state = initialPickerState();
-    // 48 is on the S lattice (0, 16, … 96); 100° isn't on the hue lattice through 210
-    const next = syncLattice({ ...state, selection: { h: 100, s: 48, l: 56 } });
+    // 40 is on the S lattice (from 100 in steps of 12: 4, 16, … 100); 100° isn't on the hue
+    // lattice through 210 at 40° (… 90, 130 …)
+    const next = syncLattice({ ...state, selection: { h: 100, s: 40, l: 56 } });
     expect(next.lattice.x).toEqual(layLattice("h", GRID_COLUMNS, 0, 100));
     expect(next.lattice.y).toBe(state.lattice.y);
     expect(next.center).toEqual({ h: 100, s: 64, l: 56 });
@@ -143,17 +150,20 @@ describe("syncLattice", () => {
 
 describe("reachEnd", () => {
   it("lays the lattice on the end just past a picked edge patch", () => {
-    // S 64 on x at 1×: 0, 21.3, 42.7, 64, 85.3; pick the top patch, then the timer fires
-    const picked = pickerReducer(laidOut({ h: 210, s: 64, l: 56 }, S_ON_X), {
+    // S 46 on x at 1× (S 64's window shows 100, and its 4 is too close to 0): from 0 the step is
+    // 46 / ⌈3.68⌉ = 11.5, window 0 … 92 showing 0; from 100 it is 54 / ⌈4.32⌉ = 10.8, window
+    // missing 100. 92 is the last value before 100, 8 away (over half of 12.5). Pick that top
+    // patch, then the timer fires: from 100 in steps of 8 / ⌈0.64⌉ = 8, 36 … 100
+    const picked = pickerReducer(laidOut({ h: 210, s: 46, l: 56 }, S_ON_X), {
       type: "pick",
-      color: { h: 210, s: 85.3, l: 56 },
+      color: { h: 210, s: 92, l: 56 },
     });
-    expect(columns(picked)).toEqual([0, 21.3, 42.7, 64, 85.3]);
+    expect(columns(picked)).toEqual([0, 11.5, 23, 34.5, 46, 57.5, 69, 80.5, 92]);
     const next = pickerReducer(picked, { type: "reachEnd", after: picked });
-    expect(next.lattice.x).toEqual({ origin: 100, step: 100 - 85.3 });
+    expect(next.lattice.x).toEqual({ origin: 100, step: 8 });
     expect(next.center.s).toBe(100);
-    expect(columns(next)).toEqual([41.2, 55.9, 70.6, 85.3, 100]);
-    expect(markOf(next).col).toBe(3);
+    expect(columns(next)).toEqual([36, 44, 52, 60, 68, 76, 84, 92, 100]);
+    expect(markOf(next).col).toBe(7);
   });
 
   it("returns the same object when the rule applies to neither axis", () => {
@@ -162,10 +172,12 @@ describe("reachEnd", () => {
   });
 
   it("does nothing once another action has changed the state", () => {
-    // a turn puts L 85 on x at 1×, where the edge rule applies, but the timer belongs to the pick
+    // a turn puts L 92 on x at 1×, where the edge rule applies, but the timer belongs to the pick:
+    // from 0 in steps of 92 / ⌈7.36⌉ = 11.5 (0 … 92) beats 8 from 100, both windows showing their
+    // end; 92 is the right edge patch, 8 short of 100
     const picked = pickerReducer(initialPickerState(), {
       type: "pick",
-      color: { h: 210, s: 64, l: 85 },
+      color: { h: 210, s: 64, l: 92 },
     });
     const turned = pickerReducer(picked, { type: "turn", direction: "left" });
     expect(turned.face.x).toBe("l");
@@ -174,13 +186,14 @@ describe("reachEnd", () => {
   });
 
   it("fires on a copy of the picked state, as view() rebuilds it, and after a depth change", () => {
-    const picked = pickerReducer(laidOut({ h: 210, s: 64, l: 56 }, S_ON_X), {
+    // S 46 on x at 1× (0 … 92), the top patch picked, as above
+    const picked = pickerReducer(laidOut({ h: 210, s: 46, l: 56 }, S_ON_X), {
       type: "pick",
-      color: { h: 210, s: 85.3, l: 56 },
+      color: { h: 210, s: 92, l: 56 },
     });
     const view = { ...picked, selection: { ...picked.selection } };
     expect(columns(pickerReducer(view, { type: "reachEnd", after: picked }))).toEqual([
-      41.2, 55.9, 70.6, 85.3, 100,
+      36, 44, 52, 60, 68, 76, 84, 92, 100,
     ]);
     const deeper = pickerReducer(picked, { type: "setDepth", value: 300 });
     expect(pickerReducer(deeper, { type: "reachEnd", after: picked }).center.s).toBe(100);
@@ -188,10 +201,11 @@ describe("reachEnd", () => {
 
   it("does nothing after another pick, a move or a zoom", () => {
     // each would take the edge rule with a fresh after, so only the guard stops it
-    const start = laidOut({ h: 210, s: 64, l: 56 }, S_ON_X);
-    const picked = pickerReducer(start, { type: "pick", color: { h: 210, s: 85.3, l: 56 } });
+    // S 46 on x at 1× (0 … 92), the top patch picked, as above
+    const start = laidOut({ h: 210, s: 46, l: 56 }, S_ON_X);
+    const picked = pickerReducer(start, { type: "pick", color: { h: 210, s: 92, l: 56 } });
     const later = [
-      pickerReducer(picked, { type: "pick", color: { h: 210, s: 85.3, l: 70 } }), // y value only
+      pickerReducer(picked, { type: "pick", color: { h: 210, s: 92, l: 70 } }), // y value only
       pickerReducer(picked, { type: "move", dx: 0, dy: 1 }), // y only; x still on the edge patch
       { ...picked, zoom: 1 as ZoomLevel }, // the zoom alone (a real zoom also re-lays)
     ];
@@ -204,9 +218,10 @@ describe("reachEnd", () => {
 
 describe("reachesEnd", () => {
   it("is true exactly when a reachEnd would re-lay the grid", () => {
-    const start = laidOut({ h: 210, s: 64, l: 56 }, S_ON_X);
-    const edge = pickerReducer(start, { type: "pick", color: { h: 210, s: 85.3, l: 56 } });
-    const middle = pickerReducer(start, { type: "pick", color: { h: 210, s: 42.7, l: 56 } });
+    // S 46 on x at 1×: 0, 11.5, … 92, as above
+    const start = laidOut({ h: 210, s: 46, l: 56 }, S_ON_X);
+    const edge = pickerReducer(start, { type: "pick", color: { h: 210, s: 92, l: 56 } });
+    const middle = pickerReducer(start, { type: "pick", color: { h: 210, s: 23, l: 56 } });
     const relaid = pickerReducer(edge, { type: "reachEnd", after: edge });
     expect(reachesEnd(edge)).toBe(true);
     expect(reachesEnd(middle)).toBe(false);
@@ -214,10 +229,11 @@ describe("reachesEnd", () => {
     expect(
       reachesEnd(pickerReducer(relaid, { type: "pick", color: { h: 210, s: 100, l: 56 } })),
     ).toBe(false);
-    // hue wraps: never on its edge patches (START_FACE's x is hue: 66 … 354 through 210 at 1×)
+    // hue wraps: never on its edge patches (START_FACE's x is hue: 50, 90, … 330, 10 through 210
+    // at 1×)
     const hueEdge = pickerReducer(initialPickerState(), {
       type: "pick",
-      color: { h: 354, s: 64, l: 56 },
+      color: { h: 10, s: 64, l: 56 },
     });
     expect(markOf(hueEdge).col).toBe(GRID_COLUMNS - 1);
     expect(reachesEnd(hueEdge)).toBe(false);
@@ -370,105 +386,112 @@ describe("toggleExpanded", () => {
 });
 
 describe("move", () => {
-  // zoom 0 from the default: x hue 66, 138, 210, 282, 354; y S 0, 16, … 96
+  // zoom 0 from the default: x hue 50, 90, … 330, 10 (through 210 at 40°); y S 4, 16, … 100
+  // (from 100 in steps of 12)
   it("steps one patch inside the window, keeping the lattice and center", () => {
     const state = initialPickerState();
     const next = pickerReducer(state, { type: "move", dx: 1, dy: 0 });
-    expect(next.selection).toEqual({ h: 282, s: 64, l: 56 });
+    expect(next.selection).toEqual({ h: 250, s: 64, l: 56 });
     expect(next.lattice).toBe(state.lattice);
     expect(next.center).toBe(state.center);
   });
 
   it("after a host value off the window, moves the mark instead of scrolling", () => {
+    // the window centered on 350 at 20°: 270 … 70, the mark in the middle
     let state = syncLattice(offWindow());
     for (const [h, col] of [
-      [30, 3],
-      [66, 4],
+      [10, 5],
+      [30, 6],
+      [50, 7],
+      [70, 8],
     ] as const) {
       state = pickerReducer(state, { type: "move", dx: 1, dy: 0 });
       expect(state.selection.h).toBe(h);
       expect(markOf(state).col).toBe(col);
-      expect(columns(state)).toEqual([282, 318, 354, 30, 66]);
+      expect(columns(state)).toEqual([270, 290, 310, 330, 350, 10, 30, 50, 70]);
     }
   });
 
   it("dy=+1 steps the y variable up one lattice step, and back", () => {
     const next = pickerReducer(initialPickerState(), { type: "move", dx: 0, dy: 1 });
-    expect(next.selection.s).toBe(80);
+    expect(next.selection.s).toBe(76);
     expect(pickerReducer(next, { type: "move", dx: 0, dy: -1 }).selection.s).toBe(64);
   });
 
   it("moves both axes on a diagonal", () => {
     const next = pickerReducer(initialPickerState(), { type: "move", dx: 1, dy: 1 });
-    expect(next.selection).toEqual({ h: 282, s: 80, l: 56 });
+    expect(next.selection).toEqual({ h: 250, s: 76, l: 56 });
   });
 
   it("scrolls the window one lattice step at the right edge, mark on the edge patch", () => {
-    // zoom 1, hue through 210 at 36°: 138 … 282
+    // zoom 1, hue through 210 at 20°: 130 … 290; four moves reach the right edge
     let state = laidOut({ h: 210, s: 64, l: 56 }, START_FACE, 1);
+    for (let i = 0; i < 4; i++) state = pickerReducer(state, { type: "move", dx: 1, dy: 0 });
+    expect(state.selection.h).toBe(290);
+    expect(columns(state)).toEqual([130, 150, 170, 190, 210, 230, 250, 270, 290]);
     state = pickerReducer(state, { type: "move", dx: 1, dy: 0 });
-    state = pickerReducer(state, { type: "move", dx: 1, dy: 0 });
-    expect(state.selection.h).toBe(282);
-    expect(columns(state)).toEqual([138, 174, 210, 246, 282]);
-    state = pickerReducer(state, { type: "move", dx: 1, dy: 0 });
-    expect(state.selection.h).toBe(318);
-    expect(columns(state)).toEqual([174, 210, 246, 282, 318]);
+    expect(state.selection.h).toBe(310);
+    expect(columns(state)).toEqual([150, 170, 190, 210, 230, 250, 270, 290, 310]);
     expect(markOf(state).col).toBe(GRID_COLUMNS - 1);
   });
 
   it("wraps the hue across 0/360 scrolling right, and back", () => {
+    // zoom 1, hue through 210 at 20°: four moves to the edge at 290, four scrolls to 370 → 10
     let state = laidOut({ h: 210, s: 64, l: 56 }, START_FACE, 1);
-    for (let i = 0; i < 5; i++) state = pickerReducer(state, { type: "move", dx: 1, dy: 0 });
-    expect(state.selection.h).toBe(30);
-    expect(columns(state)).toEqual([246, 282, 318, 354, 30]);
+    for (let i = 0; i < 8; i++) state = pickerReducer(state, { type: "move", dx: 1, dy: 0 });
+    expect(state.selection.h).toBe(10);
+    expect(columns(state)).toEqual([210, 230, 250, 270, 290, 310, 330, 350, 10]);
     expect(markOf(state).col).toBe(GRID_COLUMNS - 1);
-    expect(pickerReducer(state, { type: "move", dx: -1, dy: 0 }).selection.h).toBe(354);
+    expect(pickerReducer(state, { type: "move", dx: -1, dy: 0 }).selection.h).toBe(350);
   });
 
   it("scrolls left across hue 0", () => {
-    // zoom 1, hue through 10: 298, 334, 10, 46, 82
+    // zoom 1, hue through 10 at 20°: 290, 310, 330, 350, 10, 30, 50, 70, 90
     let state = laidOut({ h: 10, s: 64, l: 56 }, START_FACE, 1);
-    state = pickerReducer(state, { type: "move", dx: -1, dy: 0 });
-    expect(state.selection.h).toBe(334);
-    state = pickerReducer(state, { type: "move", dx: -1, dy: 0 });
-    expect(state.selection.h).toBe(298);
+    for (const expected of [350, 330, 310, 290]) {
+      state = pickerReducer(state, { type: "move", dx: -1, dy: 0 });
+      expect(state.selection.h).toBe(expected);
+    }
     expect(markOf(state).col).toBe(0);
     state = pickerReducer(state, { type: "move", dx: -1, dy: 0 });
-    expect(state.selection.h).toBe(262);
-    expect(columns(state)).toEqual([262, 298, 334, 10, 46]);
+    expect(state.selection.h).toBe(270);
+    expect(columns(state)).toEqual([270, 290, 310, 330, 350, 10, 30, 50, 70]);
     expect(markOf(state).col).toBe(0);
     expect(state.center.h).toBeGreaterThanOrEqual(0);
     expect(state.center.h).toBeLessThan(360);
   });
 
   it("scrolls down from a window pinned at S 100", () => {
-    // zoom 1, S 100 on y: the lattice runs from 100 in steps of 8.33; the window is 50 … 100
+    // zoom 1, S 100 on y: the lattice runs from 100 in steps of 100 / 16 = 6.25 (stored to 0.1,
+    // half away from zero); the window is 50 … 100
     let state = laidOut({ h: 210, s: 100, l: 56 }, START_FACE, 1);
-    for (const expected of [91.7, 83.3, 75, 66.7, 58.3, 50]) {
+    for (const expected of [93.8, 87.5, 81.3, 75, 68.8, 62.5, 56.3, 50]) {
       state = pickerReducer(state, { type: "move", dx: 0, dy: -1 });
       expect(state.selection.s).toBe(expected);
     }
     expect(markOf(state).row).toBe(GRID_ROWS - 1);
     state = pickerReducer(state, { type: "move", dx: 0, dy: -1 });
-    expect(state.selection.s).toBe(41.7);
+    expect(state.selection.s).toBe(43.8);
     expect(markOf(state).row).toBe(GRID_ROWS - 1); // the window scrolled one step, not re-centered
   });
 
   it("scrolls up from a window pinned at S 0", () => {
-    // zoom 1, S 0 on y: the lattice runs from 0 in steps of 8.33; the window is 0 … 50
+    // zoom 1, S 0 on y: the lattice runs from 0 in steps of 100 / 16 = 6.25 (stored to 0.1, half
+    // away from zero); the window is 0 … 50
     let state = laidOut({ h: 210, s: 0, l: 56 }, START_FACE, 1);
-    for (const expected of [8.3, 16.7, 25, 33.3, 41.7, 50]) {
+    for (const expected of [6.3, 12.5, 18.8, 25, 31.3, 37.5, 43.8, 50]) {
       state = pickerReducer(state, { type: "move", dx: 0, dy: 1 });
       expect(state.selection.s).toBe(expected);
     }
     expect(markOf(state).row).toBe(0);
     state = pickerReducer(state, { type: "move", dx: 0, dy: 1 });
-    expect(state.selection.s).toBe(58.3);
+    expect(state.selection.s).toBe(56.3);
     expect(markOf(state).row).toBe(0); // the window scrolled one step, not re-centered
   });
 
   it("reaches an end that isn't a patch from an edge patch the layout started on", () => {
-    // S 90 on y at 1×: 0, 15, … 90, the selection on the top patch and 100 not a patch
+    // S 90 on y at 1×: 0, 11.25, … 90 (90 / ⌈7.2⌉ beats 10 from 100), the selection on the top
+    // patch and 100 not a patch
     const state = initialPickerState({ h: 210, s: 90, l: 56 });
     expect(rows(state)[0]).toBe(90);
     const next = pickerReducer(state, { type: "move", dx: 0, dy: 1 });
@@ -478,7 +501,8 @@ describe("move", () => {
   });
 
   it("reaches a 0 that isn't a patch from the bottom edge patch", () => {
-    // S 10 on y at 1×: 10, 25, … 100, the selection on the bottom patch and 0 not a patch
+    // S 10 on y at 1×: 10, 21.25, … 100 (90 / ⌈7.2⌉ from 100 beats 10 from 0), the selection on
+    // the bottom patch and 0 not a patch
     const state = initialPickerState({ h: 210, s: 10, l: 56 });
     expect(rows(state)[GRID_ROWS - 1]).toBe(10);
     const next = pickerReducer(state, { type: "move", dx: 0, dy: -1 });
@@ -499,26 +523,30 @@ describe("move", () => {
   });
 
   it("applies the edge rule at once when it lands on an edge patch near an end", () => {
-    // S 64 on x at 1×: moving right onto 85.3 re-lays on 100
-    const next = pickerReducer(laidOut({ h: 210, s: 64, l: 56 }, S_ON_X), {
-      type: "move",
-      dx: 1,
-      dy: 0,
-    });
-    expect(next.selection.s).toBe(85.3);
-    expect(columns(next)).toEqual([41.2, 55.9, 70.6, 85.3, 100]);
+    // S 46 on x at 1×: 0, 11.5, … 92 (as in reachEnd); three moves right are middle patches, the
+    // fourth lands on 92, the last value before 100, and re-lays on 100 in steps of 8
+    let next = laidOut({ h: 210, s: 46, l: 56 }, S_ON_X);
+    for (const expected of [57.5, 69, 80.5]) {
+      next = pickerReducer(next, { type: "move", dx: 1, dy: 0 });
+      expect(next.selection.s).toBe(expected);
+      expect(next.center.s).toBe(46);
+    }
+    next = pickerReducer(next, { type: "move", dx: 1, dy: 0 });
+    expect(next.selection.s).toBe(92);
+    expect(columns(next)).toEqual([36, 44, 52, 60, 68, 76, 84, 92, 100]);
     expect(pickerReducer(next, { type: "move", dx: 1, dy: 0 }).selection.s).toBe(100);
   });
 
   it("doesn't re-lay on an end closer than half a nominal step", () => {
-    // S 74.9 on x at 1×: 0, 25, 49.9, 74.9, 99.9; 100 is 0.1 past the edge
-    const next = pickerReducer(laidOut({ h: 210, s: 74.9, l: 56 }, S_ON_X), {
+    // S 84 on x at 1×: from 0 in steps of 84 / ⌈6.72⌉ = 12 (beats 8 from 100), 0, 12, … 96; 100
+    // is 4 past the edge, under half of 12.5
+    const next = pickerReducer(laidOut({ h: 210, s: 84, l: 56 }, S_ON_X), {
       type: "move",
       dx: 1,
       dy: 0,
     });
-    expect(next.selection.s).toBe(99.9);
-    expect(columns(next)).toEqual([0, 25, 49.9, 74.9, 99.9]);
+    expect(next.selection.s).toBe(96);
+    expect(columns(next)).toEqual([0, 12, 24, 36, 48, 60, 72, 84, 96]);
     expect(pickerReducer(next, { type: "move", dx: 1, dy: 0 })).toBe(next);
   });
 

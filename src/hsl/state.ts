@@ -36,7 +36,8 @@ export type PickerAction =
 
 type GridAxis = keyof FaceLattice;
 
-const DEFAULT_COLOR: Hsl = { h: 210, s: 64, l: 56 };
+/** The selection when the picker is given no color (requirements: opening state). */
+export const DEFAULT_COLOR: Hsl = { h: 210, s: 64, l: 56 };
 
 const GRID_AXES: GridAxis[] = ["x", "y"];
 

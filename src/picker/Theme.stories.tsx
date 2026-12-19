@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import { css, cx } from "../../styled-system/css";
 import { contrastInk, type Hsl, toCss } from "../color/hsl";
 import { MAX_TINT, type Scheme, tintedSurface } from "../hsl/theme";
-import { ground, inkOnColor, surface } from "./surface";
+import { ground, inkOnColor, surface, texture } from "./surface";
 
 // The picker's theme before any component uses it: both schemes, text on the surface, ink on
 // colors, and the tint across hues (spec §7).
@@ -20,6 +20,7 @@ const SchemePanel: Component<{ scheme: Scheme }> = (props) => (
     <div
       class={cx(
         surface,
+        texture,
         css({
           display: "grid",
           gap: "3",
@@ -70,7 +71,7 @@ const TintRow: Component<{ scheme: Scheme }> = (props) => (
             style={{ "--ground": tinted.ground, "--surface": tinted.surface }}
             class={cx(ground, css({ p: "2", rounded: "md", fontFamily: "body" }))}
           >
-            <div class={cx(surface, css({ p: "3", w: "24", h: "20", rounded: "sm" }))}>
+            <div class={cx(surface, texture, css({ p: "3", w: "24", h: "20", rounded: "sm" }))}>
               <div>{hue}°</div>
               <div class={css({ color: "picker.muted", fontSize: "sm" })}>muted</div>
             </div>

@@ -12,7 +12,7 @@ const HUE_FACE: Face = { depth: "h", x: "s", y: "l" };
 
 type Args = { face: Face; initial: Hsl; scheme: Scheme; open: boolean };
 
-// Wired to the real reducer, as PickerFace will wire it. The dashed box stands in for the grid
+// Wired to the real reducer, as PickerFace wires it. The dashed box stands in for the grid
 // region; the swing-down animation comes with picker/transitions.
 const Frame: Component<Args> = (props) => {
   const [state, setState] = createSignal({
