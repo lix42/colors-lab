@@ -3,7 +3,7 @@ title: PickerFace and HslPicker composition
 status: done
 deps: [picker/face-grid, picker/depth-panel, picker/peek-zoom]
 summary: "public HslPicker: controlled/uncontrolled, confirm/cancel, live region"
-done: 2026-12-18
+done: "2026-12-18 #22"
 ---
 
 # PickerFace and HslPicker composition
