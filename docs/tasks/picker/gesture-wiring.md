@@ -21,8 +21,15 @@ Spec [ยง5](../../hsl-picker/design-spec.md#5-interaction-and-input-handling), [ย
   `setPointerCapture` after the slop; a one-shot capture-phase click swallower
   (ignores `detail === 0`, disarmed on next `pointerdown` or 300 ms after
   `pointerup`); `touch-action: none`.
+- `pointerGesture` returns `{ state, events }` (`cube/gestures`): `turnStart` /
+  `turnProgress` / `turnEnd` carry px along the locked direction, divided here by
+  the face width or height; `pinchStart` / `pinchProgress` / `pinchLevel` /
+  `pinchEnd` drive tracked zooms, one per level (`pinchLevel` commits it). Arm the
+  click swallower once `claimed(state)` is true: a two-pointer touch that never
+  locks emits no event but is still no click.
 - Wheel: non-passive listener added in `onMount`, removed in `onCleanup`, through
-  `wheelGesture`; triggered actions.
+  `wheelGesture`; triggered actions. Convert line-mode deltas (`deltaMode` 1,
+  Firefox's mouse wheel) to px first, or a notch never passes the 30 px threshold.
 - `dblclick` on a patch: zoom, `altKey` zooms out.
 - Panel drag: down from the ceiling, up on the open panel's header; the slider
   track never starts a drag. Past the slop it captures the pointer and arms the
