@@ -45,7 +45,7 @@ export type PointerInput = {
 /**
  * What a pointer input means. Turn distances are px along the locked direction, measured from
  * where the pointer went down; the wiring divides them by the face size. A pinch's progress is
- * `pinchProgress` toward its locked direction, in [0, 1).
+ * `pinchProgress` toward its locked direction: in [0, 1) while it tracks, up to 1 at `pinchEnd`.
  */
 export type GestureEvent =
   | { type: "turnStart"; direction: TurnDirection }
@@ -235,23 +235,27 @@ const pinching = (
   const which = input.id === a.id ? 0 : input.id === b.id ? 1 : -1;
   if (which === -1) return quiet(input.kind === "move" ? state : { ...state, down });
 
+  const pointers = which === 0 ? ([track(input), b] as const) : ([a, track(input)] as const);
+
   if (input.kind !== "move") {
-    // One of the two lifted: there is no distance left to track, so the zoom settles now.
+    // One of the two lifted: there is no distance left to track, so the zoom settles now. A lift
+    // settles from where it was released; a cancel's position isn't trustworthy, so it keeps the
+    // last move's. Progress is capped at 1, which commits.
     const { lock, anchor } = state;
+    const [p, q] = input.kind === "up" ? pointers : state.pointers;
     const events: readonly GestureEvent[] =
       lock === null
         ? NO_EVENTS
         : [
             {
               type: "pinchEnd",
-              progress: lockedProgress(anchor, span(a, b), lock),
+              progress: Math.min(1, lockedProgress(anchor, span(p, q), lock)),
               cancelled: input.kind === "cancel",
             },
           ];
     return { state: afterAll(down), events };
   }
 
-  const pointers = which === 0 ? ([track(input), b] as const) : ([a, track(input)] as const);
   const distance = span(pointers[0], pointers[1]);
   const events: GestureEvent[] = [];
 

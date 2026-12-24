@@ -315,9 +315,27 @@ describe("pointerGesture: pinch", () => {
     expect(state).toEqual({ phase: "spent", down: [2] });
   });
 
-  it("settles as a cancel on pointercancel", () => {
+  it("settles a lift from where the pointer was released", () => {
+    const { events } = run([...pinchFrom(), spread(140), up(2, 150 + 150, 100)]);
+    expect(events.at(-1)).toEqual({
+      type: "pinchEnd",
+      progress: Math.log2(1.5),
+      cancelled: false,
+    });
+  });
+
+  it("caps a release past a whole level at 1", () => {
+    const { events } = run([...pinchFrom(), spread(140), up(2, 150 + 250, 100)]);
+    expect(events.at(-1)).toMatchObject({ type: "pinchEnd", progress: 1 });
+  });
+
+  it("settles as a cancel on pointercancel, from the last move", () => {
     const { events } = run([...pinchFrom(), spread(160), cancel(2)]);
-    expect(events.at(-1)).toMatchObject({ type: "pinchEnd", cancelled: true });
+    expect(events.at(-1)).toEqual({
+      type: "pinchEnd",
+      progress: Math.log2(1.6),
+      cancelled: true,
+    });
   });
 
   it("emits no end when nothing was locked", () => {
