@@ -296,14 +296,14 @@ All handlers live in `useGestures.ts` (a function that takes the grid region, ce
 ### 5.1 Pointer swipe
 
 - Turn and pinch listeners sit on the grid region only (patches and peek strips), never on the ceiling, panel, zoom control or confirm button. The panel drag has its own listeners on the ceiling and the panel header ([§6.4](#64-panel-drop)). Both have `touch-action: none` so the browser doesn't pan or scroll.
-- A pure reducer, `pointerGesture(state, event)`, tracks the active pointers through `pointerdown`, `pointermove`, `pointerup` and `pointercancel`. It emits `start` once a one-pointer drag passes a 10 px slop and locks its dominant axis into a `TurnDirection` (drag left → `"right"`, so the face from the right comes in; drag up → `"down"`), then `progress` on each move, and `end` with the release velocity. A lift before the slop emits nothing, so it stays a click.
+- A pure reducer, `pointerGesture(state, event)`, tracks the active pointers through `pointerdown`, `pointermove`, `pointerup` and `pointercancel`. It returns `{ state, events }`, since one input can mean two things (a turn cancelled and a pinch begun). It emits `turnStart` once a one-pointer drag passes a 10 px slop and locks its dominant axis into a `TurnDirection` (drag left → `"right"`, so the face from the right comes in; drag up → `"down"`; a diagonal tie is horizontal), then `turnProgress` on each move, and `turnEnd` with the release velocity (`velocity` of the last 100 ms, px/ms toward the target). Distances are px along the locked direction from where the pointer went down; the wiring divides them by the face size. A lift before the slop emits nothing, so it stays a click.
 - **Drag vs. click**: once a drag passes the slop, the grid region calls `setPointerCapture`, so `pointermove` and `pointerup` keep arriving after the pointer leaves the grid and the drag always settles. A one-shot capture-phase listener on the grid region swallows the `click` that follows, so the patch under the finger isn't picked; it ignores clicks with `detail === 0` (keyboard-generated), and is disarmed on the next `pointerdown` or 300 ms after `pointerup`, whichever comes first, in case the browser sent no click. Capture starts only after the slop, so taps keep their normal click target.
 - `pointercancel` settles the tracked transition as a cancel.
 
 ### 5.2 Wheel and Shift + wheel
 
 - One `wheel` listener on the grid region, added with `addEventListener(…, { passive: false })` in `onMount` and removed in `onCleanup`, so it can `preventDefault()` page scrolling.
-- A pure reducer, `wheelGesture(state, { dx, dy, shift, time }) → { state, action | null }`, groups events into **gestures**. A gesture ends after 150 ms with no wheel events. Within one gesture, deltas accumulate until one axis passes 30 px, which emits exactly one action; the rest of the gesture is ignored. That covers trackpad inertia (requirements: _at most once_).
+- A pure reducer, `wheelGesture(state, { dx, dy, shift, time }) → { state, action | null }`, groups events into **gestures**. A gesture ends after 150 ms with no wheel events. Within one gesture, deltas accumulate until one axis passes 30 px, which emits exactly one action; the rest of the gesture is ignored. That covers trackpad inertia (requirements: _at most once_). A gesture keeps the mode (turn or zoom) of its first event. Deltas are px: the wiring converts line-mode deltas (`deltaMode` 1, Firefox's mouse wheel) before calling it.
 - With `shift`, the action is `zoom`, using `dy || dx` because macOS turns Shift + wheel into horizontal deltas; scrolling up or left zooms in. Without `shift`, the action is `turn`, with the same direction mapping as swipes. Ctrl counts as Shift (`shift` is `shiftKey || ctrlKey`): browsers report a trackpad pinch as wheel events with `ctrlKey` set, which would otherwise zoom the page.
 
 ### 5.3 Double-click
@@ -317,7 +317,8 @@ A swipe is a one-pointer gesture, so pointer events from a pinch are never class
 - When a second pointer goes down, `pointerGesture` turns the gesture into a pinch for the rest of its life. No swipe is classified, even after one finger lifts, and the click after it is swallowed as in [§5.1](#51-pointer-swipe). If a one-finger turn is already tracking, it cancels and settles back, and the pinch starts from there. A third pointer is ignored.
 - `pinchProgress(anchor, distance)` turns the pinch into tracked zoom progress, one level per doubling of the distance between the two pointers ([§6.3](#63-zoom)).
 - Zoom stays centered on the selection (requirements: _Zoom centers on the selected color_); the pinch midpoint is ignored.
-- The gesture ends when the last pointer lifts or is cancelled.
+- Events: `pinchStart { delta }` when the direction locks, `pinchProgress { progress }` (toward the locked direction, 0 to 1), `pinchLevel { delta }` when a level commits, and `pinchEnd { progress, cancelled }`.
+- The tracked zoom settles, by progress, when either of the two pointers lifts or is cancelled: with one pointer left there is no distance to track. The gesture itself ends when the last pointer lifts or is cancelled; until then it stays spent, classifying nothing.
 
 ### 5.5 Keyboard
 
@@ -366,8 +367,8 @@ Turn, zoom, the panel drop and the edge rule's re-lay are **transitions**: each 
 
 ### 6.3 Zoom
 
-- `pinchProgress(anchor, distance)` returns `log2(distance / anchor)`: positive zooms in, negative zooms out. The anchor starts as the distance when the second pointer goes down. The direction locks once the progress passes ±0.1; after that, pinching back past the anchor holds at 0, as a drag does, so the target never flips. When progress reaches ±1, that level commits and the anchor resets to the current distance, so one pinch can travel several levels.
-- At a zoom limit, progress is damped to at most 0.15 and always cancels: a rubber band that shows there is no further level.
+- `pinchProgress(anchor, distance)` returns `log2(distance / anchor)`: positive zooms in, negative zooms out. The anchor starts as the distance when the second pointer goes down. The direction locks once the progress passes ±0.1; after that, pinching back past the anchor holds at 0, as a drag does, so the target never flips. When progress reaches ±1, that level commits, the anchor resets to the current distance and the direction unlocks, so one pinch can travel several levels and turn back (in two levels, then out one); each level is a tracked transition of its own.
+- At a zoom limit, progress is damped to at most 0.15 and always cancels: a rubber band that shows there is no further level. `pinchProgress` doesn't know the zoom level; the damping belongs to the wiring and the transition controller.
 - `zoomFrame`, with the origin at the marked patch's center: zooming in, the current grid scales 1 → 2 and fades out while the target grid scales 0.5 → 1 and fades in. Zooming out mirrors it (1 → 0.5, and 2 → 1).
 
 ### 6.4 Panel drop

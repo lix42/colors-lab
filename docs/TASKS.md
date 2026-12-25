@@ -64,8 +64,8 @@ graph TD
 **HSL cube model**
 > The pure HSL cube: faces and turns, the zoom lattice, face data, the picker reducer, and gesture classifiers. No Solid or DOM.
 
-- [ ] [Gesture classifiers](tasks/cube/gestures.md) — pointerGesture, pinchProgress, velocity, wheel reducer in gestures.ts
 - [x] [Selection-anchored axis lattice](tasks/cube/axis.md) — layLattice/onLattice/axisWindow on a stored lattice; no approx mark; edge rule; lattice.ts renamed axis.ts
+- [x] [Gesture classifiers](tasks/cube/gestures.md) — pointerGesture, pinchProgress, velocity, wheel reducer in gestures.ts
 - [x] [Cube, lattice and face data](tasks/cube/model.md) — cube.ts, lattice.ts, face.ts: faces, turns, axisWindow, faceLayout, patchColor, faceColors, peekStrips, ceilingStops, CSS formula strings
 - [x] [Picker reducer](tasks/cube/reducer.md) — PickerState, PickerAction, pickerReducer in state.ts
 
@@ -73,7 +73,7 @@ graph TD
 **Picker components**
 > Solid components of `HslPicker`, the adaptive theme, transitions and gesture wiring.
 
-- [ ] [Gesture wiring](tasks/picker/gesture-wiring.md) — useGestures.ts: tracked drag and pinch, panel drag, wheel, dblclick · **waits on** `cube/gestures`, `picker/transitions`
+- [ ] [Gesture wiring](tasks/picker/gesture-wiring.md) — useGestures.ts: tracked drag and pinch, panel drag, wheel, dblclick · **waits on** `picker/transitions`
 - [ ] [Press-drag-release patch selection](tasks/picker/press-drag-select.md) — Touch selection on small patches: press, drag a live preview across the grid, release to pick · **waits on** `picker/gesture-wiring`
 - [ ] [Transitions and animations](tasks/picker/transitions.md) — motion.ts + transition.ts: triggered/tracked turn, zoom, panel drop; settling; reduced motion
 - [x] [PickerFace and HslPicker composition](tasks/picker/compose.md) — public HslPicker: controlled/uncontrolled, confirm/cancel, live region
