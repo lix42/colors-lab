@@ -3,6 +3,7 @@ import { css, cx } from "../../styled-system/css";
 import type { Hsl } from "../color/hsl";
 import type { Face } from "../hsl/cube";
 import { depthLabel, markerTop } from "../hsl/depth";
+import { CEILING_PERSPECTIVE, CEILING_TILT } from "../hsl/motion";
 import { focusRing, GRID_WIDTH } from "./surface";
 
 export type CeilingProps = {
@@ -23,7 +24,7 @@ const buttonClass = css({
   border: "none",
   cursor: "pointer",
   // the 3D tilt is drawn inside a flat box, so the focus ring stays a plain rectangle
-  perspective: "300px",
+  perspective: `${CEILING_PERSPECTIVE}px`,
   perspectiveOrigin: "50% 100%",
   rounded: "md",
 });
@@ -37,7 +38,7 @@ const plane = css({
   h: "full",
   mx: "auto",
   transformOrigin: "50% 100%",
-  transform: "rotateX(-58deg)",
+  transform: `rotateX(${CEILING_TILT}deg)`,
   bgImage: "var(--ceiling-gradient)",
   borderWidth: "1px",
   borderColor: "picker.line",
