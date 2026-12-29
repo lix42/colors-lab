@@ -73,9 +73,9 @@ graph TD
 **Picker components**
 > Solid components of `HslPicker`, the adaptive theme, transitions and gesture wiring.
 
+- [~] [Transitions and animations](tasks/picker/transitions.md) — motion.ts + transition.ts: triggered/tracked turn, zoom, panel drop; settling; reduced motion
 - [ ] [Gesture wiring](tasks/picker/gesture-wiring.md) — useGestures.ts: tracked drag and pinch, panel drag, wheel, dblclick · **waits on** `picker/transitions`
 - [ ] [Press-drag-release patch selection](tasks/picker/press-drag-select.md) — Touch selection on small patches: press, drag a live preview across the grid, release to pick · **waits on** `picker/gesture-wiring`
-- [ ] [Transitions and animations](tasks/picker/transitions.md) — motion.ts + transition.ts: triggered/tracked turn, zoom, panel drop; settling; reduced motion
 - [x] [PickerFace and HslPicker composition](tasks/picker/compose.md) — public HslPicker: controlled/uncontrolled, confirm/cancel, live region
 - [x] [Ceiling, DepthPanel and DepthSlider](tasks/picker/depth-panel.md) — collapsed ceiling button, expanded panel with vertical depth slider, focus handling
 - [x] [FaceGrid](tasks/picker/face-grid.md) — patch radiogroup (5 x 7 to start): colors computed in CSS, roving focus, keyboard, selection mark on aria-checked, labels only on the marked patch, stories

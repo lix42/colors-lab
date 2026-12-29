@@ -1,6 +1,6 @@
 ---
 title: Transitions and animations
-status: todo
+status: doing
 deps: [picker/compose]
 summary: "motion.ts + transition.ts: triggered/tracked turn, zoom, panel drop; settling; reduced motion"
 ---
@@ -16,8 +16,8 @@ tracked progress that a gesture drives and then settles.
 
 Spec [§6](../../hsl-picker/design-spec.md#6-animation).
 
-- `src/hsl/motion.ts`: pure `turnFrame(direction, p)`, `zoomFrame(delta, p)`,
-  `dropFrame(p)`, `relayFrame(shift, p)` (the edge rule's re-lay slide, spec §6.5)
+- `src/hsl/motion.ts`: pure `turnFrame(direction, face, p)`, `zoomFrame(delta, marks, p)`,
+  `dropFrame(size, p)`, `relayFrame(marks, p)` (the edge rule's re-lay slide, spec §6.5)
   (`dropFrame`: see "Ceiling ↔ panel drop" below) and
   `settle(progress, velocity)` (fling ≥ 0.5 px/ms decides by
   direction, else progress ≥ 0.5).
@@ -34,7 +34,7 @@ Spec [§6](../../hsl-picker/design-spec.md#6-animation).
   flick carries into the motion. Triggered transitions (keys, wheel, buttons)
   keep the fixed `cubic-bezier(.2, .7, .2, 1)` curve. Our own implementation,
   no library: a pure, closed-form damped spring in `src/hsl/motion.ts`
-  (`springCurve(velocity, …)`), sampled into a CSS `linear(…)` easing string and
+  (`springCurve(velocity)`), sampled into a CSS `linear(…)` easing string and
   passed to the same `element.animate()` call, so playback stays native with no
   per-frame JavaScript loop. Check `linear()` browser support when starting.
   Motion (motion.dev) was considered and declined: no Solid package; no
@@ -43,18 +43,18 @@ Spec [§6](../../hsl-picker/design-spec.md#6-animation).
   handling in its vanilla `animate()`; and 22 KB (its docs' figure for the
   hybrid `animate`) for the one feature we'd use. Update
   spec §6.1 (it currently says only the fixed curve) when this lands.
-- **Ceiling ↔ panel drop**: `dropFrame(p)` starts from the ceiling's pose as
+- **Ceiling ↔ panel drop**: `dropFrame(size, p)` starts from the ceiling's pose as
   built in `picker/depth-panel` (`src/picker/Ceiling.tsx`: perspective 300px,
-  plane hinged at its bottom edge, `rotateX(-58deg)`, 72% wide in a 12-unit
-  row) and ends as the flat panel over the ceiling's row and the grid region.
+  plane hinged at its bottom edge, `rotateX(-58deg)`, as wide as the grid in a
+  12-unit row) and ends as the flat panel over the ceiling's row and the grid region.
   `src/picker/DepthControl.tsx` owns the swap: the ceiling stays mounted
   (hidden while open), so the drop can animate from the real element. Its
   focus return keys on Done/Escape setting a `refocus` flag that the next
   `expanded` change consumes: when the controller routes `toggleExpanded`, a
   cancelled close (expanded never changes) must clear that flag, or a later
   close by a turn would move focus to the ceiling.
-  Opening: the ceiling hides as it starts; the panel's contents fade in over the
-  second half. Closing (Done, Escape, a turn, a header drag up) plays the frames
+  Opening: the ceiling hides as it starts; its gradient cross-fades into the
+  panel's contents over the second half. Closing (Done, Escape, a turn, a header drag up) plays the frames
   backward and ends with the ceiling back. Ceiling and panel are never at rest
   on screen together. A Storybook story that scrubs `dropFrame` with a 0–1
   slider is a cheap way to tune the geometry before wiring the controller.
@@ -65,8 +65,8 @@ Spec [§6](../../hsl-picker/design-spec.md#6-animation).
 
 ## How to Verify
 
-`vp test`: frames at 0 and 1 match resting states (`dropFrame(0)` is the
-ceiling's pose, `dropFrame(1)` the flat panel); `settle` at 0.5 and flings
+`vp test`: frames at 0 and 1 match resting states (`dropFrame(size, 0)` is the
+ceiling's pose, `dropFrame(size, 1)` the flat panel); `settle` at 0.5 and flings
 both ways; the spring curve starts at the given velocity and ends at rest at 1; rubber band never commits; a pick during a transition survives commit;
 a triggered turn/zoom/drop ends in the reducer's state. Manual check in Storybook,
 with and without reduced motion.
