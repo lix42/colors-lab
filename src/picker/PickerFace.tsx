@@ -1,34 +1,32 @@
-import { type Component, createMemo } from "solid-js";
+import { type Component, createMemo, Show } from "solid-js";
 import { css, cx, sva } from "../../styled-system/css";
 import { type TurnDirection, type Variable, VARIABLES } from "../hsl/cube";
 import { depthLabel, formatDepth, gridLabel, swapHint, turnLabel } from "../hsl/depth";
-import {
-  axisEnds,
-  type FaceParams,
-  GRID_COLUMNS,
-  PEEK_TURN,
-  type PeekSide,
-  type SelectionMark,
-} from "../hsl/face";
+import { axisEnds, GRID_COLUMNS, type GridLayout, PEEK_TURN, type PeekSide } from "../hsl/face";
 import type { PickerAction, PickerState } from "../hsl/state";
 import { DepthControl } from "./DepthControl";
 import { FaceGrid } from "./FaceGrid";
 import { PeekStrip } from "./PeekStrip";
 import { STRIP_THICKNESS, surface, texture } from "./surface";
+import type { PartRef } from "./transition";
 import { ZoomControl } from "./ZoomControl";
 
 export type PickerFaceProps = {
   /** The state as displayed (`view()` in HslPicker). */
   state: PickerState;
   /** `faceLayout` of `state`, memoized by the host. */
-  layout: { params: FaceParams; mark: SelectionMark };
+  layout: GridLayout;
   /** Picks, moves, edge re-lays and depth steps; returns the state the action left. */
   dispatch: (action: PickerAction) => PickerState;
-  // Turn, zoom and the panel are callbacks so picker/transitions can route them through its
-  // controller without touching this component.
   onTurn: (direction: TurnDirection) => void;
   onZoom: (delta: 1 | -1) => void;
-  onToggle: () => void;
+  /** Asks to open or close the depth panel. */
+  onToggle: (open: boolean) => void;
+  /** A second grid over this one, while a zoom or a re-lay moves between the two. */
+  gridPreview?: GridLayout;
+  /** The panel drop is running. */
+  dropping?: boolean;
+  partRef?: PartRef;
 };
 
 // The gap between the grid and each strip.
@@ -123,7 +121,14 @@ const face = sva({
 const AREA: Record<PeekSide | "grid", string> = {
   top: css({ gridArea: "top" }),
   left: css({ gridArea: "left" }),
-  grid: css({ gridArea: "grid" }),
+  // Grids that zoom or slide stay in this window, which leaves room for the mark's outline
+  // (5 px when focused) and ends short of the strips.
+  grid: css({
+    gridArea: "grid",
+    display: "grid",
+    clipPath: "inset(-6px)",
+    "& > *": { gridArea: "1 / 1" },
+  }),
   right: css({ gridArea: "right" }),
   bottom: css({ gridArea: "bottom" }),
 };
@@ -185,6 +190,8 @@ export const PickerFace: Component<PickerFaceProps> = (props) => {
         face={props.state.face}
         selection={props.state.selection}
         expanded={props.state.expanded}
+        dropping={props.dropping}
+        partRef={props.partRef}
         onToggle={props.onToggle}
         onDepth={(value) => props.dispatch({ type: "setDepth", value })}
       >
@@ -200,12 +207,26 @@ export const PickerFace: Component<PickerFaceProps> = (props) => {
             {strip("top")}
             {strip("left")}
             <div class={AREA.grid}>
-              <FaceGrid
-                params={props.layout.params}
-                mark={props.layout.mark}
-                label={gridLabel(props.state.face, props.state.selection)}
-                dispatch={props.dispatch}
-              />
+              <div ref={(el) => props.partRef?.("grid", el)}>
+                <FaceGrid
+                  params={props.layout.params}
+                  mark={props.layout.mark}
+                  label={gridLabel(props.state.face, props.state.selection)}
+                  dispatch={props.dispatch}
+                />
+              </div>
+              <Show when={props.gridPreview}>
+                {(preview) => (
+                  <div ref={(el) => props.partRef?.("gridPreview", el)} inert aria-hidden="true">
+                    <FaceGrid
+                      params={preview().params}
+                      mark={preview().mark}
+                      label=""
+                      dispatch={props.dispatch}
+                    />
+                  </div>
+                )}
+              </Show>
             </div>
             {strip("right")}
             {strip("bottom")}

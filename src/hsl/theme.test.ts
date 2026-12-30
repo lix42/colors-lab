@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { Hsl } from "../color/hsl";
 import { contrastRatio, hexToRgb, rgbLuminance } from "../color/rgb";
-import { faceColors, faceLayout } from "./face";
-import { initialPickerState } from "./state";
+import { faceColors } from "./face";
+import { initialPickerState, layoutOf } from "./state";
 import {
   MAX_TINT,
   NO_TINT,
@@ -101,7 +101,7 @@ describe("screenScheme: tint", () => {
 
   it("gives no tint on the starting face, whose x axis spans every hue", () => {
     const state = initialPickerState();
-    const { params } = faceLayout(state.face, state.lattice, state.center, state.selection);
+    const { params } = layoutOf(state);
     expect(screenScheme(faceColors(params), "light").tint).toEqual(NO_TINT);
   });
 

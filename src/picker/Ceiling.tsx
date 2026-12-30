@@ -13,6 +13,8 @@ export type CeilingProps = {
   gradient: string;
   onOpen: () => void;
   ref?: (el: HTMLButtonElement) => void;
+  /** The tilted strip, which the panel drop starts from. */
+  planeRef?: (el: HTMLElement) => void;
 };
 
 const buttonClass = css({
@@ -74,7 +76,7 @@ export const Ceiling: Component<CeilingProps> = (props) => {
         "--marker-top": markerTop(props.face.depth, value()),
       }}
     >
-      <span class={plane} aria-hidden="true">
+      <span ref={(el) => props.planeRef?.(el)} class={plane} aria-hidden="true">
         <span class={marker} />
       </span>
     </button>

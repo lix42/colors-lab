@@ -42,7 +42,9 @@ const level = css({
 /**
  * Zoom out, the level (1× … 16×), zoom in (spec §4.6). At a limit a button is `aria-disabled`, not
  * `disabled`: a native disabled button would drop keyboard focus to the page the moment a press
- * reaches the limit. It stays focusable, is announced as unavailable and ignores presses.
+ * reaches the limit. It stays focusable and is announced as unavailable. A press there is still
+ * reported, and the reducer ignores it: while a zoom plays, `zoom` is the level it is leaving, so a
+ * press that looks past the limit can be the way back.
  */
 export const ZoomControl: Component<ZoomControlProps> = (props) => {
   // at a limit, a step goes nowhere
@@ -56,7 +58,7 @@ export const ZoomControl: Component<ZoomControlProps> = (props) => {
         aria-label="Zoom out"
         aria-disabled={atMin()}
         class={button}
-        onClick={() => atMin() || props.onZoom(-1)}
+        onClick={() => props.onZoom(-1)}
       >
         −
       </button>
@@ -68,7 +70,7 @@ export const ZoomControl: Component<ZoomControlProps> = (props) => {
         aria-label="Zoom in"
         aria-disabled={atMax()}
         class={button}
-        onClick={() => atMax() || props.onZoom(1)}
+        onClick={() => props.onZoom(1)}
       >
         +
       </button>

@@ -7,6 +7,7 @@ import {
   gridKeyAction,
   type GridKeyPress,
   initialPickerState,
+  layoutOf,
   type PickerAction,
   pickerReducer,
   type PickerState,
@@ -28,16 +29,15 @@ const L_ON_Y: Face = { depth: "s", x: "h", y: "l" };
 
 /** The x values the grid shows, left to right. */
 const columns = (state: PickerState): number[] => {
-  const { params } = faceLayout(state.face, state.lattice, state.center, state.selection);
+  const { params } = layoutOf(state);
   return Array.from({ length: GRID_COLUMNS }, (_, col) => patchColor(params, col, 0)[state.face.x]);
 };
 
-const markOf = (state: PickerState) =>
-  faceLayout(state.face, state.lattice, state.center, state.selection).mark;
+const markOf = (state: PickerState) => layoutOf(state).mark;
 
 /** The y values the grid shows, top to bottom. */
 const rows = (state: PickerState): number[] => {
-  const { params } = faceLayout(state.face, state.lattice, state.center, state.selection);
+  const { params } = layoutOf(state);
   return Array.from({ length: GRID_ROWS }, (_, row) => patchColor(params, 0, row)[state.face.y]);
 };
 
@@ -138,13 +138,9 @@ describe("syncLattice", () => {
     expect(next.lattice.x).toEqual(layLattice("h", GRID_COLUMNS, 0, 100));
     expect(next.lattice.y).toBe(state.lattice.y);
     expect(next.center).toEqual({ h: 100, s: 64, l: 56 });
-    expect(
-      patchColor(
-        faceLayout(next.face, next.lattice, next.center, next.selection).params,
-        markOf(next).col,
-        markOf(next).row,
-      ),
-    ).toEqual(next.selection);
+    expect(patchColor(layoutOf(next).params, markOf(next).col, markOf(next).row)).toEqual(
+      next.selection,
+    );
   });
 });
 
@@ -376,12 +372,17 @@ describe("zoom", () => {
   });
 });
 
-describe("toggleExpanded", () => {
-  it("flips the panel and leaves the rest alone", () => {
+describe("setExpanded", () => {
+  it("opens and closes the panel and leaves the rest alone", () => {
     const state = initialPickerState();
-    const open = pickerReducer(state, { type: "toggleExpanded" });
+    const open = pickerReducer(state, { type: "setExpanded", open: true });
     expect(open).toEqual({ ...state, expanded: true });
-    expect(pickerReducer(open, { type: "toggleExpanded" })).toEqual(state);
+    expect(pickerReducer(open, { type: "setExpanded", open: false })).toEqual(state);
+  });
+
+  it("returns the same object when the panel is already there", () => {
+    const state = initialPickerState();
+    expect(pickerReducer(state, { type: "setExpanded", open: false })).toBe(state);
   });
 });
 
@@ -571,7 +572,7 @@ describe("invariants", () => {
     switch (pick) {
       case 0: {
         // a patch, as FaceGrid picks it
-        const { params } = faceLayout(state.face, state.lattice, state.center, state.selection);
+        const { params } = layoutOf(state);
         const col = Math.floor(r() * GRID_COLUMNS);
         const row = Math.floor(r() * GRID_ROWS);
         return { type: "pick", color: patchColor(params, col, row) };

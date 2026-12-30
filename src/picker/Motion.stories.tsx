@@ -13,8 +13,6 @@ import { css, cx } from "../../styled-system/css";
 import type { Hsl } from "../color/hsl";
 import type { ZoomLevel } from "../hsl/axis";
 import { type Face, START_FACE, type TurnDirection } from "../hsl/cube";
-import { depthGradient } from "../hsl/depth";
-import { ceilingStops } from "../hsl/face";
 import {
   BASE_DURATION,
   dropFrame,
@@ -33,6 +31,7 @@ import { FaceGrid } from "./FaceGrid";
 import { PickerFace } from "./PickerFace";
 import { createPickerStory } from "./storyState";
 import { ground, PICKER_MAX_WIDTH } from "./surface";
+import { type PartName, type PartRef, sizeOf } from "./transition";
 
 // Scrubs the frames of src/hsl/motion.ts on the real components, before and apart from the
 // controller that plays them in the picker. "Flick" settles from 0.3 at a finger's speed.
@@ -158,7 +157,7 @@ const Swap: Component<{
     <Scrubber
       base={props.base}
       parts={() => {
-        const size = { width: current.offsetWidth, height: current.offsetHeight };
+        const size = sizeOf(current);
         return [
           { el: current, frame: (p) => props.frame(p, size).current },
           { el: target, frame: (p) => props.frame(p, size).target },
@@ -197,7 +196,7 @@ const marks = (current: PickerStory, target: PickerStory) => ({
   target: target.layout().mark,
 });
 
-const StoryFace: Component<{ story: PickerStory }> = (props) => (
+const StoryFace: Component<{ story: PickerStory; partRef?: PartRef }> = (props) => (
   <div style={faceWidth}>
     <PickerFace
       state={props.story.state()}
@@ -206,6 +205,7 @@ const StoryFace: Component<{ story: PickerStory }> = (props) => (
       onTurn={noop}
       onZoom={noop}
       onToggle={noop}
+      partRef={props.partRef}
     />
   </div>
 );
@@ -267,41 +267,21 @@ const RelayStage: Component = () => {
 
 const DropStage: Component<Args> = (props) => {
   const story = createPickerStory(props.initial, props.face, props.zoom);
-  story.dispatch({ type: "toggleExpanded" });
-  let root!: HTMLDivElement;
+  story.dispatch({ type: "setExpanded", open: true });
+  const elements: Partial<Record<PartName, HTMLElement>> = {};
 
-  // The picker's own open panel, found from its slider; the gradient layer is the story's until
-  // DepthPanel has one.
   const parts = (): Part[] => {
-    const panel =
-      root.querySelector<HTMLElement>("input[type=range]")!.parentElement!.parentElement!;
-    const plane = root.querySelector<HTMLElement>("button[aria-label$='Open slider'] > span")!;
-    const content = [...panel.children] as HTMLElement[];
-    const gradient = document.createElement("div");
-    Object.assign(gradient.style, {
-      position: "absolute",
-      inset: "0",
-      pointerEvents: "none",
-      borderRadius: "inherit",
-      background: depthGradient(ceilingStops(props.face, props.initial)),
-    });
-    panel.append(gradient);
-    const size = {
-      ceiling: { width: plane.offsetWidth, height: plane.offsetHeight },
-      panel: { width: panel.offsetWidth, height: panel.offsetHeight },
-    };
+    const size = { ceiling: sizeOf(elements.ceiling!), panel: sizeOf(elements.panel!) };
     return [
-      { el: panel, frame: (p) => dropFrame(size, p).panel },
-      { el: gradient, frame: (p) => dropFrame(size, p).gradient },
-      ...content.map((el) => ({ el, frame: (p: number) => dropFrame(size, p).content })),
+      { el: elements.panel!, frame: (p) => dropFrame(size, p).panel },
+      { el: elements.panelGradient!, frame: (p) => dropFrame(size, p).gradient },
+      { el: elements.panelContent!, frame: (p) => dropFrame(size, p).content },
     ];
   };
 
   return (
     <Scrubber base={BASE_DURATION.drop} parts={parts}>
-      <div ref={(el) => (root = el)}>
-        <StoryFace story={story} />
-      </div>
+      <StoryFace story={story} partRef={(name, el) => (elements[name] = el)} />
     </Scrubber>
   );
 };

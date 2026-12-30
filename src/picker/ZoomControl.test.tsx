@@ -40,14 +40,16 @@ describe("ZoomControl", () => {
   it.each([
     ["Zoom out", MIN_ZOOM, "Zoom in"],
     ["Zoom in", MAX_ZOOM, "Zoom out"],
-  ] as const)("%s is unavailable at %i and ignores presses there", (name, zoom, other) => {
-    const { onZoom } = renderZoom(zoom);
-    const limited = screen.getByRole("button", { name });
-    expect(limited).toHaveAttribute("aria-disabled", "true");
-    expect(screen.getByRole("button", { name: other })).toHaveAttribute("aria-disabled", "false");
-    fireEvent.click(limited);
-    // the parent never hears of it, so no zoom transition can start
-    expect(onZoom).not.toHaveBeenCalled();
-    expect(screen.getByRole("group")).toHaveTextContent(zoomLabel(zoom));
-  });
+  ] as const)(
+    "%s is unavailable at %i; a press there is reported and changes nothing",
+    (name, zoom, other) => {
+      const { onZoom } = renderZoom(zoom);
+      const limited = screen.getByRole("button", { name });
+      expect(limited).toHaveAttribute("aria-disabled", "true");
+      expect(screen.getByRole("button", { name: other })).toHaveAttribute("aria-disabled", "false");
+      fireEvent.click(limited);
+      expect(onZoom).toHaveBeenCalledExactlyOnceWith(name === "Zoom in" ? 1 : -1);
+      expect(screen.getByRole("group")).toHaveTextContent(zoomLabel(zoom));
+    },
+  );
 });

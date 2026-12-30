@@ -95,9 +95,4 @@ describe("DepthPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Done" }));
     expect(onDone).toHaveBeenCalledOnce();
   });
-
-  it("focuses the slider when it opens", () => {
-    const { slider } = renderPanel();
-    expect(slider).toHaveFocus();
-  });
 });

@@ -3,16 +3,10 @@ import { createMemo, createSignal } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { toCss } from "../color/hsl";
 import { gridLabel } from "../hsl/depth";
-import {
-  faceLayout,
-  GRID_COLUMNS,
-  GRID_ROWS,
-  patchBackground,
-  patchColor,
-  patchIndex,
-} from "../hsl/face";
+import { GRID_COLUMNS, GRID_ROWS, patchBackground, patchColor, patchIndex } from "../hsl/face";
 import {
   initialPickerState,
+  layoutOf,
   type PickerAction,
   pickerReducer,
   type PickerState,
@@ -33,7 +27,7 @@ const renderGrid = (initial: PickerState = initialPickerState()) => {
     setState(next);
     return next;
   });
-  const layout = () => faceLayout(state().face, state().lattice, state().center, state().selection);
+  const layout = () => layoutOf(state());
   const result = render(() => {
     const memo = createMemo(layout);
     return (
