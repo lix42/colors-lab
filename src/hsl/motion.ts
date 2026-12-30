@@ -36,7 +36,7 @@ export const PLAY_EASING = "cubic-bezier(.2, .7, .2, 1)";
 const MIDPOINT = 0.5;
 
 const lerp = (from: number, to: number, p: number): number => from + (to - from) * p;
-const clamp01 = (x: number): number => Math.min(1, Math.max(0, x));
+export const clamp01 = (x: number): number => Math.min(1, Math.max(0, x));
 // Four decimals: finer than a pixel or an 8-bit alpha, and never exponent notation. `+ 0` drops -0.
 const round = (x: number): number => Math.round(x * 1e4) / 1e4 + 0;
 
@@ -168,6 +168,11 @@ export const dropFrame = ({ ceiling, panel }: DropSize, p: number): DropFrame =>
   };
 };
 
+// ─── Reduced motion (spec §6.1) ──────────────────────────────────────────────
+
+/** The incoming layer of a tracked transition under reduced motion: it only fades in. */
+export const fadeFrame = (p: number): ElementFrame => ({ opacity: round(p) });
+
 // ─── Playback and settling (spec §6.1) ───────────────────────────────────────
 
 /** The progress values to make keyframes of: both ends, and `MIDPOINT` if it lies between them. */
@@ -187,8 +192,11 @@ export const playDuration = (base: number, from: number, to: number): number =>
 /** A release at least this fast (px/ms) is a fling, and its direction decides. */
 export const FLING_VELOCITY = 0.5;
 
+export type Outcome = "commit" | "cancel";
+export type Timing = { duration: number; easing: string };
+
 /** What a release does; `velocity` is px/ms toward the target, 0 for a pinch. */
-export const settle = (progress: number, velocity: number): "commit" | "cancel" => {
+export const settle = (progress: number, velocity: number): Outcome => {
   if (Math.abs(velocity) >= FLING_VELOCITY) return velocity > 0 ? "commit" : "cancel";
   return progress >= 0.5 ? "commit" : "cancel";
 };
@@ -217,12 +225,7 @@ export const springCurve = (velocity: number): string => {
 };
 
 /** How a release plays out from `from` to `to`; `velocity` is progress/ms, signed like progress. */
-export const settleTiming = (
-  base: number,
-  from: number,
-  to: number,
-  velocity: number,
-): { duration: number; easing: string } => {
+export const settleTiming = (base: number, from: number, to: number, velocity: number): Timing => {
   const duration = playDuration(base, from, to);
   const distance = to - from;
   return {

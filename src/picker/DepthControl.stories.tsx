@@ -13,7 +13,7 @@ const HUE_FACE: Face = { depth: "h", x: "s", y: "l" };
 type Args = { face: Face; initial: Hsl; scheme: Scheme; open: boolean };
 
 // Wired to the real reducer, as PickerFace wires it. The dashed box stands in for the grid
-// region; the swing-down animation comes with picker/transitions.
+// region; HslPicker animates the swap, which is instant here.
 const Frame: Component<Args> = (props) => {
   const [state, setState] = createSignal({
     ...initialPickerState(props.initial, props.face),
@@ -30,7 +30,7 @@ const Frame: Component<Args> = (props) => {
         face={state().face}
         selection={state().selection}
         expanded={state().expanded}
-        onToggle={() => dispatch({ type: "toggleExpanded" })}
+        onToggle={(open) => dispatch({ type: "setExpanded", open })}
         onDepth={(value) => dispatch({ type: "setDepth", value })}
       >
         <div

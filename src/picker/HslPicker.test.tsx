@@ -1,10 +1,11 @@
 import { cleanup, fireEvent, render, screen, within } from "@solidjs/testing-library";
 import { createSignal } from "solid-js";
-import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { type Hsl, toCss } from "../color/hsl";
 import { START_FACE } from "../hsl/cube";
 import { turnLabel } from "../hsl/depth";
 import { patchIndex } from "../hsl/face";
+import { fakeAnimate } from "./fakeAnimate";
 import { DEFAULT_COLOR, HslPicker, PICKER_TITLE } from "./HslPicker";
 
 // Auto-cleanup only hooks in when Vitest globals are enabled, which they aren't here.
@@ -188,5 +189,142 @@ describe("HslPicker", () => {
     fireEvent.click(screen.getByRole("button", { name: /Open slider/ }));
     fireEvent.input(screen.getByRole("slider"), { target: { value: "90" } });
     expect(picker()).toHaveAttribute("data-scheme", "dark");
+  });
+});
+
+// Without element.animate (jsdom) every transition is instant, as above; here they play until `end`.
+describe("HslPicker transitions", () => {
+  let fake: ReturnType<typeof fakeAnimate>;
+  beforeEach(() => (fake = fakeAnimate()));
+  afterEach(() => fake.restore());
+
+  const ceiling = () => screen.getByRole("button", { name: /Open slider$/ });
+  const press = (key: string, shiftKey = false) => fireEvent.keyDown(checked(), { key, shiftKey });
+  /** The previews: inert copies that role queries don't see. */
+  const previews = () => [...picker().querySelectorAll<HTMLElement>("[inert][aria-hidden=true]")];
+
+  /** What a grid shows: its patch colors' variables and its marked patch. */
+  const shown = (el: HTMLElement) => {
+    const radios = within(el).getAllByRole("radio", { hidden: true });
+    return {
+      colors: radios[0].parentElement!.getAttribute("style"),
+      mark: radios.findIndex((radio) => radio.getAttribute("aria-checked") === "true"),
+    };
+  };
+  const shownGrid = () => shown(grid().parentElement!);
+
+  it("shows an inert preview of the target face until a turn commits", () => {
+    renderPicker();
+    press("ArrowRight", true);
+    expect(grid()).toHaveAccessibleName("Hue by Saturation at Lightness 56%");
+    const [preview] = previews();
+    expect(previews()).toHaveLength(1);
+    expect(within(preview).getByRole("radiogroup", { hidden: true })).toHaveAttribute(
+      "aria-label",
+      "Lightness by Saturation at Hue 210°",
+    );
+
+    fake.end();
+    expect(previews()).toHaveLength(0);
+    expect(grid()).toHaveAccessibleName("Lightness by Saturation at Hue 210°");
+  });
+
+  it("keeps focus in the grid across a turn and a zoom from the keyboard", () => {
+    renderPicker();
+    checked().focus();
+    press("ArrowRight", true);
+    fake.end();
+    expect(checked()).toHaveFocus();
+    const before = shownGrid();
+    press("+");
+    const [target] = previews().map(shown);
+    expect(target).not.toEqual(before);
+    fake.end();
+    expect(previews()).toHaveLength(0);
+    expect(shownGrid()).toEqual(target);
+    expect(checked()).toHaveFocus();
+  });
+
+  it("takes the zoom button back from a limit while the zoom away from it plays", () => {
+    renderPicker();
+    fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
+    fireEvent.click(screen.getByRole("button", { name: "Zoom out" }));
+    fake.end();
+    expect(screen.getByRole("group", { name: "Zoom" })).toHaveTextContent("1×");
+  });
+
+  it("confirms a color picked during a turn, before and after it commits", () => {
+    const { onChange } = renderPicker();
+    press("ArrowRight", true);
+    fireEvent.click(patchAt(0, 0));
+    const picked = onChange.mock.calls[0][0] as Hsl;
+    expect(confirmButton()).toHaveAccessibleName(`Confirm ${toCss(picked)}`);
+    fake.end();
+    expect(confirmButton()).toHaveAccessibleName(`Confirm ${toCss(picked)}`);
+    expect(onChange).toHaveBeenCalledOnce();
+  });
+
+  it("previews the parent's value in controlled mode", () => {
+    const { setValue } = renderControlled(DEFAULT_COLOR);
+    press("ArrowRight", true);
+    setValue({ ...DEFAULT_COLOR, h: 90 });
+    expect(within(previews()[0]).getByRole("radiogroup", { hidden: true })).toHaveAttribute(
+      "aria-label",
+      "Lightness by Saturation at Hue 90°",
+    );
+  });
+
+  it("opens the panel inert, and moves focus to the slider once it is open", () => {
+    renderPicker();
+    const opener = ceiling();
+    opener.focus();
+    fireEvent.click(opener);
+    expect(screen.queryByRole("slider")).toBeNull();
+    expect(opener).toHaveFocus();
+    fireEvent.click(opener); // still opening: asks for what is already happening
+    fake.end();
+    expect(screen.getByRole("slider")).toHaveFocus();
+  });
+
+  it("closes the panel once, however often Escape is pressed, and refocuses the ceiling", () => {
+    renderPicker();
+    fireEvent.click(ceiling());
+    fake.end();
+    const slider = screen.getByRole("slider");
+    fireEvent.keyDown(slider, { key: "Escape" });
+    fireEvent.keyDown(slider, { key: "Escape" });
+    fake.end();
+    expect(screen.queryByRole("slider")).toBeNull();
+    expect(ceiling()).toHaveFocus();
+  });
+
+  it("doesn't take focus back from a control outside the panel", () => {
+    renderPicker();
+    fireEvent.click(ceiling());
+    confirmButton().focus();
+    fake.end();
+    expect(confirmButton()).toHaveFocus();
+  });
+
+  it("shows the re-laid grid at once, with the old one sliding out over it", () => {
+    renderPicker({ initialColor: { h: 210, s: 46, l: 56 } });
+    checked().focus();
+    // S 46 lays 0 … 92 up the rows; the arrow onto 92 re-lays the grid on 100.
+    let old = shownGrid();
+    for (let i = 0; previews().length === 0 && i < 9; i++) {
+      old = shownGrid();
+      press("ArrowUp");
+    }
+    // The old grid, with the mark already on the patch the arrow moved to.
+    expect(shown(previews()[0])).toEqual({
+      colors: old.colors,
+      mark: patchIndex({ col: 4, row: 0 }),
+    });
+    expect(shownGrid().colors).not.toBe(old.colors);
+    expect(confirmButton()).toHaveAccessibleName("Confirm hsl(210 92% 56%)");
+    expect(checked()).toBe(patchAt(4, 1));
+    expect(checked()).toHaveFocus();
+    fake.end();
+    expect(previews()).toHaveLength(0);
   });
 });

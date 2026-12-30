@@ -57,6 +57,8 @@ export const layFaceLattice = (face: Face, selection: Hsl, zoom: ZoomLevel): Fac
   y: layLattice(face.y, GRID_SIZE.y, zoom, selection[face.y]),
 });
 
+export type GridLayout = { params: FaceParams; mark: SelectionMark };
+
 /**
  * The face as nine numbers (bases never normalized: a hue base can be negative or 360 or more)
  * plus where the selection mark sits. Both windows are centered on `center`, so a pick never moves
@@ -67,7 +69,7 @@ export const faceLayout = (
   lattice: FaceLattice,
   center: Hsl,
   selection: Hsl,
-): { params: FaceParams; mark: SelectionMark } => {
+): GridLayout => {
   const wx = axisWindow(face.x, GRID_COLUMNS, lattice.x, center[face.x], selection[face.x]);
   const wy = axisWindow(face.y, GRID_ROWS, lattice.y, center[face.y], selection[face.y]);
   return {

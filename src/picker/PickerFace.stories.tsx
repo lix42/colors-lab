@@ -15,7 +15,7 @@ import { createPickerStory } from "./storyState";
 type Args = { face: Face; initial: Hsl; zoom: ZoomLevel; scheme: Scheme };
 
 // The face alone, wired to the real reducer as HslPicker wires it; turn, zoom and the panel go
-// straight to the reducer, as they do until picker/transitions.
+// straight to the reducer, without HslPicker's transitions.
 const Frame: Component<Args> = (props) => {
   const { state, dispatch, layout } = createPickerStory(props.initial, props.face, props.zoom);
 
@@ -33,7 +33,7 @@ const Frame: Component<Args> = (props) => {
         dispatch={dispatch}
         onTurn={(direction) => dispatch({ type: "turn", direction })}
         onZoom={(delta) => dispatch({ type: "zoom", delta })}
-        onToggle={() => dispatch({ type: "toggleExpanded" })}
+        onToggle={(open) => dispatch({ type: "setExpanded", open })}
       />
     </div>
   );

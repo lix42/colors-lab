@@ -38,9 +38,14 @@ the narrative beside it. Append entries (`tasks log <id> "…"`); don't rewrite 
   `--sizes-patch` on its card, so the 48px token applies only outside it. Peek
   strips are plain turn buttons. Grid extent and strip thickness are shared
   constants in `surface.ts` (`GRID_WIDTH`, `GRID_HEIGHT`, `STRIP_THICKNESS`).
-  Turn, zoom and the panel reach `PickerFace` as callbacks (`onTurn`, `onZoom`,
-  `onToggle`) for picker/transitions to reroute. Stories build reducer-wired
+  Stories build reducer-wired
   state with `createPickerStory` (`src/picker/storyState.ts`).
+- **transitions:** `createTransitions` (`src/picker/transition.ts`) owns every
+  state change in `HslPicker`: send actions through its `dispatch`; gestures use
+  `begin` / `progress` / `end` / `cancel`. A turn, zoom or panel change reaches
+  the state when it commits, so `state` is the old one while it plays. In jsdom
+  (no `element.animate`) and under reduced motion, triggered transitions and
+  settles are instant; tests play them with `fakeAnimate` (`src/picker/fakeAnimate.ts`).
 
 ## theme
 
@@ -114,13 +119,15 @@ the narrative beside it. Append entries (`tasks log <id> "…"`); don't rewrite 
 
 ## transitions
 
-**Status:** in progress
-**Updated:** 2026-12-28
+**Status:** done
+**Updated:** 2026-12-29
 
 - 2026-10-19: filed. Goal: motion.ts + transition.ts: triggered/tracked turn, zoom, panel drop; settling; reduced motion
 - 2026-12-24: Started. Agreed plan, two PRs: (1) src/hsl/motion.ts (turnFrame, zoomFrame, dropFrame, relayFrame, settle, springCurve, rubber band) with tests and scrub stories; (2) src/picker/transition.ts, previews in PickerFace/DepthControl, HslPicker routed through it, spec §6. Agreed departures: a re-lay applies its state at once and the old grid animates out (else Confirm within 200 ms returns the old color); picks and depth steps don't interrupt, only another transition does; the drop has a middle keyframe and takes measured sizes; end() takes the face size with the px/ms velocity, since the spring needs progress/ms; the spring is clamped at its end so a flick can't open a gap at the cube's edge. linear() falls back to the fixed curve on browsers without it; no element.animate (jsdom) means instant.
 - 2026-12-24: PR 1 part implemented (motion math; the picker itself is unchanged). src/hsl/motion.ts: the four frame functions, patchShift, markOrigin, rubberBand, progressStops, playDuration, settle, springAt/springCurve, settleTiming; Ceiling takes its tilt and perspective from it. Picker/Motion stories scrub, play and flick them on the real components. Found by looking at frames: a z in transform-origin also moves perspective() and enlarges a face at rest, so the pivot is a translateZ pair; both turning faces need backface-visibility: hidden (the 90° face is seen from inside the cube and painted over the other); fading the ceiling gradient out before the panel contents came in left a blank panel, so they cross-fade over the second half. zoomFrame also slides by the mark's shift (a zoom re-centers, so the marks would part). Browser: paused animate() playback matches scrubbed frames within 0.05 px; Chrome accepts the linear() easing. For the controller: set --face-width/--face-height on both faces, markOrigin as transform-origin on zooming grids, transform-origin 50% 100% on the panel; DepthPanel needs a gradient layer and a handle on its contents; the preview panel can't take focus while inert, so focus the slider on commit; settleTiming's velocity is progress/ms.
 - 2026-12-28: Simplify pass on PR 1: frames now carry the whole pose (transformOrigin, backfaceVisibility), so the controller applies one style object and sets nothing else. turnFrame takes the face size in px (no --face-width/--face-height), zoomFrame and relayFrame take both marks (slide, which replaced patchShift, and markOrigin are private), progressStops adds the 0.5 keyframe whenever the span crosses it, with no option. Replaces the 'For the controller' setup list in the entry above, except: DepthPanel still needs a gradient layer and a handle on its contents, focus moves on commit, settleTiming's velocity is progress/ms. Clear all four frame styles when a transition ends: a later frame doesn't reset properties it lacks. Write frames to el.style, not Solid's style prop, which ignores camel-case names. Left for PR 2: one release function joining settle and settleTiming with the px/ms conversion.
+- 2026-12-29: PR 2 part implemented: src/picker/transition.ts (createTransitions: dispatch for every action; begin/progress/end/cancel for picker/gesture-wiring, not yet called by the picker), previews in HslPicker (face), PickerFace (gridPreview) and DepthControl (dropping), parts handed over by partRef. Decisions: onToggle(open) says which way, checked against landing(), so a second Escape can't reopen a closing panel; DepthControl's refocus flag is gone, focus moves on commit only if it is in the control or lost to body, and through a memo of expanded (without it every state change moved focus to the ceiling); input that changes nothing at landing() doesn't interrupt; a re-laying arrow key during a tracked drag is ignored; the root clips the turning cube and the grid's cell clips zoom and re-lay (seen in screenshots: both spilled out). For gesture-wiring: end(velocity px/ms, extent px); a level at progress 1 commits at once, so pinchLevel is progress(1), end(). Browser (Chrome): handoffs, focus, flick settle, cancelled drop, zoom limit, re-lay and reduced motion checked; Safari and Firefox not.
+- 2026-12-29: Done. Landed: motion math and scrub stories (#24), then the controller, previews and routing. Changed after the entry above, in cleanup and review: the panel action is setExpanded {open} (toggleExpanded is gone; a repeat is a reducer no-op, so landing() is private); layoutOf and sameLattices live in src/hsl/state.ts; ZoomControl reports every press and the reducer ignores one at a limit, because during a zoom the zoom prop is still the level being left (+ then - at 1x used to lose the -). For picker/gesture-wiring: begin() is ignored while another gesture is tracked and returns nothing, so keep one gesture source active, or a refused gesture's progress/end would drive the first one's transition; always pass velocity and extent together; an opening panel isn't in the DOM until begin(), so its size can only be read after it (a reviewer suggested the controller take px and use the sizes it already measures: worth deciding there); an edge re-lay timer that fires during a tracked drag is dropped. Verified: 1,813 tests, Chrome with and without reduced motion. Not verified: Safari, Firefox, a real touch device.
 
 ## gesture-wiring
 

@@ -6,14 +6,17 @@ import {
   createSignal,
   createUniqueId,
   on,
+  onCleanup,
+  Show,
 } from "solid-js";
 import { css, cx, sva } from "../../styled-system/css";
 import { contrastInk, type Hsl, roundHsl, sameHsl, toCss } from "../color/hsl";
 import { faceAnnouncement } from "../hsl/depth";
-import { faceColors, faceLayout, sameParams } from "../hsl/face";
+import { faceColors, sameParams } from "../hsl/face";
 import {
   DEFAULT_COLOR,
   initialPickerState,
+  layoutOf,
   type PickerAction,
   pickerReducer,
   type PickerState,
@@ -22,6 +25,7 @@ import {
 import { NO_TINT, screenScheme, tintedSurface } from "../hsl/theme";
 import { PickerFace } from "./PickerFace";
 import { focusRing, ground, inkOnColor, PICKER_MAX_WIDTH } from "./surface";
+import { createTransitions, type PartName } from "./transition";
 
 export type HslPickerProps = {
   /** Controlled: the selection; update it from `onChange`. Fixed at mount: set it from the start. */
@@ -39,6 +43,8 @@ export type HslPickerProps = {
 // The selection when neither `value` nor `initialColor` is given.
 export { DEFAULT_COLOR };
 
+const noop = () => {};
+
 /** The header title, which is also the picker's accessible name. */
 export const PICKER_TITLE = "HSL color";
 
@@ -53,6 +59,8 @@ const picker = sva({
       w: "full",
       maxW: PICKER_MAX_WIDTH,
       fontFamily: "body",
+      // A turning cube is wider than the picker: without this it would paint, and scroll, the page.
+      overflow: "clip",
     },
     header: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "4" },
     title: { fontSize: "md", fontWeight: "600" },
@@ -87,11 +95,19 @@ const picker = sva({
 });
 
 const hidden = css({ srOnly: true });
+// The face, and during a turn the target face over it.
+const faces = css({
+  display: "grid",
+  gridTemplateColumns: "minmax(0, 1fr)",
+  "& > *": { gridArea: "1 / 1" },
+});
 
 /**
  * The picker (spec §4.1). It owns the state; `view()` is that state with the displayed selection,
  * the parent's `value` in controlled mode, laid onto the lattice by `syncLattice`, so the selection
- * is always a patch. Everything shown derives from `view()`, and every action runs on it.
+ * is always a patch. Everything shown derives from `view()`, and every action runs on it, through
+ * the transition controller (spec §6.1): a turn, zoom or panel change shows a preview of its target
+ * and reaches the state when it commits.
  *
  * A labelled section, not a dialog: modal behavior (trapping focus, Escape, focus back to the
  * opener) belongs to the host that opens it.
@@ -111,7 +127,7 @@ export const HslPicker: Component<HslPickerProps> = (props) => {
   const view = createMemo(() => syncLattice({ ...state(), selection: selection() }));
 
   // One batch, so a controlled parent's new value lands in the same update as the state.
-  const dispatch = (action: PickerAction): PickerState =>
+  const apply = (action: PickerAction): PickerState =>
     batch(() => {
       const before = view();
       const next = pickerReducer(before, action);
@@ -121,9 +137,30 @@ export const HslPicker: Component<HslPickerProps> = (props) => {
       return next;
     });
 
-  const layout = createMemo(() => {
-    const v = view();
-    return faceLayout(v.face, v.lattice, v.center, v.selection);
+  const parts: Partial<Record<PartName, HTMLElement>> = {};
+  const partRef = (name: PartName, el: HTMLElement) => {
+    parts[name] = el;
+    // A preview is dropped with its transition, not kept until the next one.
+    onCleanup(() => {
+      if (parts[name] === el) delete parts[name];
+    });
+  };
+  const transitions = createTransitions({ view, apply, part: (name) => parts[name] });
+  const { dispatch } = transitions;
+
+  const layout = createMemo(() => layoutOf(view()));
+
+  /** The state the running transition would commit to; a pick made meanwhile shows in it. */
+  const target = createMemo(() => {
+    const running = transitions.active();
+    if (running?.type !== "swap" || running.limited) return undefined;
+    return { type: running.action.type, state: pickerReducer(view(), running.action) };
+  });
+  const facePreview = () => (target()?.type === "turn" ? target()!.state : undefined);
+  const gridPreview = createMemo(() => {
+    const running = transitions.active();
+    if (running?.type === "relay") return running.old;
+    return target()?.type === "zoom" ? layoutOf(target()!.state) : undefined;
   });
 
   // The scheme follows the grid's colors (spec §7), with the previous scheme as the hysteresis
@@ -167,15 +204,38 @@ export const HslPicker: Component<HslPickerProps> = (props) => {
           <span aria-hidden="true">×</span>
         </button>
       </header>
-      <PickerFace
-        state={view()}
-        layout={layout()}
-        dispatch={dispatch}
-        // picker/transitions routes these three through its controller.
-        onTurn={(direction) => dispatch({ type: "turn", direction })}
-        onZoom={(delta) => dispatch({ type: "zoom", delta })}
-        onToggle={() => dispatch({ type: "toggleExpanded" })}
-      />
+      <div class={faces}>
+        <div ref={(el) => partRef("face", el)}>
+          <PickerFace
+            state={view()}
+            layout={layout()}
+            dispatch={dispatch}
+            onTurn={(direction) => dispatch({ type: "turn", direction })}
+            onZoom={(delta) => dispatch({ type: "zoom", delta })}
+            onToggle={(open) => dispatch({ type: "setExpanded", open })}
+            gridPreview={gridPreview()}
+            dropping={target()?.type === "setExpanded"}
+            partRef={partRef}
+          />
+        </div>
+        <Show when={facePreview()}>
+          {(state) => {
+            const previewLayout = createMemo(() => layoutOf(state()));
+            return (
+              <div ref={(el) => partRef("facePreview", el)} inert aria-hidden="true">
+                <PickerFace
+                  state={state()}
+                  layout={previewLayout()}
+                  dispatch={dispatch}
+                  onTurn={noop}
+                  onZoom={noop}
+                  onToggle={noop}
+                />
+              </div>
+            );
+          }}
+        </Show>
+      </div>
       <button
         type="button"
         // Contains the visible text, so speech input can say what it sees (WCAG 2.5.3).

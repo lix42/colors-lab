@@ -1,9 +1,10 @@
-import { type Component, createUniqueId, onMount } from "solid-js";
+import { type Component, createUniqueId } from "solid-js";
 import { cx, sva } from "../../styled-system/css";
 import { contrastInk, type Hsl, toCss, toHex } from "../color/hsl";
 import type { Face, Variable } from "../hsl/cube";
 import { depthLabel, depthMax, formatDepth, stepDepth } from "../hsl/depth";
 import { focusRing, inkOnColor, surface, texture } from "./surface";
+import type { PartRef } from "./transition";
 
 // The range input's pseudo-elements need one rule per engine: a selector list would drop the whole
 // rule in the engine that doesn't know the other's pseudo-element.
@@ -28,12 +29,10 @@ const thumb = {
 } as const;
 
 const panel = sva({
-  slots: ["root", "header", "label", "done", "body", "swatch", "slider"],
+  slots: ["root", "gradient", "content", "header", "label", "done", "body", "swatch", "slider"],
   base: {
     root: {
-      display: "flex",
-      flexDirection: "column",
-      gap: "4",
+      position: "relative",
       h: "full",
       p: "4",
       rounded: "xl",
@@ -41,6 +40,16 @@ const panel = sva({
       borderColor: "picker.line",
       fontFamily: "body",
     },
+    // The ceiling's gradient, which only the panel drop shows (spec §6.4).
+    gradient: {
+      position: "absolute",
+      inset: "0",
+      rounded: "inherit",
+      bgImage: "var(--panel-gradient)",
+      opacity: "0",
+      pointerEvents: "none",
+    },
+    content: { display: "flex", flexDirection: "column", gap: "4", h: "full" },
     header: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "3" },
     label: { fontWeight: "600" },
     done: {
@@ -138,20 +147,20 @@ export type DepthPanelProps = {
   onDepth: (value: number) => void;
   /** Done, or Escape anywhere in the panel. */
   onDone: () => void;
+  /** The slider, which the host focuses once the panel is open. */
+  sliderRef?: (el: HTMLInputElement) => void;
+  partRef?: PartRef;
 };
 
 /**
  * The open depth control, shown over the ceiling (spec §4.3): the depth name and value, Done, a
- * swatch of the selection, and the slider, which takes focus when the panel opens.
+ * swatch of the selection, and the slider.
  */
 export const DepthPanel: Component<DepthPanelProps> = (props) => {
   const classes = panel();
   const sliderId = createUniqueId();
   const variable = () => props.face.depth;
   const value = () => props.selection[variable()];
-  let slider: HTMLInputElement | undefined;
-
-  onMount(() => slider?.focus());
 
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key !== "Escape") return;
@@ -161,33 +170,44 @@ export const DepthPanel: Component<DepthPanelProps> = (props) => {
 
   return (
     <div
+      ref={(el) => props.partRef?.("panel", el)}
       class={cx(surface, texture, classes.root)}
-      style={{ "--selection-color": toCss(props.selection) }}
+      style={{
+        "--selection-color": toCss(props.selection),
+        "--panel-gradient": props.gradient,
+      }}
       onKeyDown={onKeyDown}
     >
-      <div class={classes.header}>
-        <label for={sliderId} class={classes.label}>
-          {depthLabel(variable(), value())}
-        </label>
-        <button type="button" class={cx(classes.done, focusRing)} onClick={() => props.onDone()}>
-          Done
-        </button>
-      </div>
-      <div class={classes.body}>
-        <div class={cx(classes.swatch, inkOnColor[contrastInk(props.selection)])}>
-          <span>{toCss(props.selection)}</span>
-          <span>{toHex(props.selection)}</span>
+      <div ref={(el) => props.partRef?.("panelContent", el)} class={classes.content}>
+        <div class={classes.header}>
+          <label for={sliderId} class={classes.label}>
+            {depthLabel(variable(), value())}
+          </label>
+          <button type="button" class={cx(classes.done, focusRing)} onClick={() => props.onDone()}>
+            Done
+          </button>
         </div>
-        <DepthSlider
-          ref={(el) => (slider = el)}
-          id={sliderId}
-          class={classes.slider}
-          variable={variable()}
-          value={value()}
-          gradient={props.gradient}
-          onDepth={(v) => props.onDepth(v)}
-        />
+        <div class={classes.body}>
+          <div class={cx(classes.swatch, inkOnColor[contrastInk(props.selection)])}>
+            <span>{toCss(props.selection)}</span>
+            <span>{toHex(props.selection)}</span>
+          </div>
+          <DepthSlider
+            ref={(el) => props.sliderRef?.(el)}
+            id={sliderId}
+            class={classes.slider}
+            variable={variable()}
+            value={value()}
+            gradient={props.gradient}
+            onDepth={(v) => props.onDepth(v)}
+          />
+        </div>
       </div>
+      <div
+        ref={(el) => props.partRef?.("panelGradient", el)}
+        class={classes.gradient}
+        aria-hidden="true"
+      />
     </div>
   );
 };

@@ -5,6 +5,7 @@ import {
   dropFrame,
   type DropSize,
   type ElementFrame,
+  fadeFrame,
   FLING_VELOCITY,
   MIN_DURATION,
   playDuration,
@@ -272,5 +273,11 @@ describe("timing", () => {
   it("starts from rest when moving away, or already there", () => {
     expect(settleTiming(500, 0.4, 0, 0.0005).easing).toBe(springCurve(0));
     expect(settleTiming(500, 1, 1, 0.002).easing).toBe(springCurve(0));
+  });
+});
+
+describe("fadeFrame", () => {
+  it("moves nothing but opacity", () => {
+    expect(fadeFrame(0.25)).toEqual({ opacity: 0.25 });
   });
 });

@@ -1,8 +1,9 @@
 ---
 title: Transitions and animations
-status: doing
+status: done
 deps: [picker/compose]
 summary: "motion.ts + transition.ts: triggered/tracked turn, zoom, panel drop; settling; reduced motion"
+done: "2026-12-29 PRs #24, #25"
 ---
 
 # Transitions and animations
@@ -22,11 +23,11 @@ Spec [§6](../../hsl-picker/design-spec.md#6-animation).
   `settle(progress, velocity)` (fling ≥ 0.5 px/ms decides by
   direction, else progress ≥ 0.5).
 - `src/picker/transition.ts`: one transition at a time,
-  `{ action, target, mode, progress }`; tracked progress written per animation
+  its action, progress and outcome (none while a finger tracks it); tracked progress written per animation
   frame; triggered/settling via `element.animate` with duration scaled by distance
   left (≥ 120 ms); commit re-applies the action to the current state; the preview is
   `inert` and `aria-hidden`; interruption finishes the running one first.
-- `HslPicker` routes `turn`, `zoom`, `toggleExpanded` and the edge rule's re-lay
+- `HslPicker` routes `turn`, `zoom`, `setExpanded` and the edge rule's re-lay
   (`reachEnd`, and a `move` that re-lays) through it and renders
   current + target during a transition.
 - **Spring settle** (decided 2026-12-13, with the user): the settle after a
@@ -48,11 +49,8 @@ Spec [§6](../../hsl-picker/design-spec.md#6-animation).
   plane hinged at its bottom edge, `rotateX(-58deg)`, as wide as the grid in a
   12-unit row) and ends as the flat panel over the ceiling's row and the grid region.
   `src/picker/DepthControl.tsx` owns the swap: the ceiling stays mounted
-  (hidden while open), so the drop can animate from the real element. Its
-  focus return keys on Done/Escape setting a `refocus` flag that the next
-  `expanded` change consumes: when the controller routes `toggleExpanded`, a
-  cancelled close (expanded never changes) must clear that flag, or a later
-  close by a turn would move focus to the ceiling.
+  (hidden while open), so the drop can animate from the real element. Focus
+  moves when `expanded` changes, so a cancelled close moves nothing.
   Opening: the ceiling hides as it starts; its gradient cross-fades into the
   panel's contents over the second half. Closing (Done, Escape, a turn, a header drag up) plays the frames
   backward and ends with the ceiling back. Ceiling and panel are never at rest

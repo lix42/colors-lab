@@ -6,16 +6,20 @@ import { depthGradient } from "../hsl/depth";
 import { ceilingStops } from "../hsl/face";
 import { Ceiling } from "./Ceiling";
 import { DepthPanel } from "./DepthPanel";
+import type { PartRef } from "./transition";
 
 export type DepthControlProps = {
   face: Face;
   selection: Hsl;
   expanded: boolean;
-  /** Opens or closes the panel: `toggleExpanded`. */
-  onToggle: () => void;
+  /** The panel drop is running, either way: `expanded` changes when it ends. */
+  dropping?: boolean;
+  /** The ceiling asks to open the panel, Done or Escape to close it: `setExpanded`. */
+  onToggle: (open: boolean) => void;
   onDepth: (value: number) => void;
   /** The grid region, which the open panel covers. */
   children: JSX.Element;
+  partRef?: PartRef;
 };
 
 const root = css({ position: "relative", display: "grid", gap: "4" });
@@ -25,53 +29,69 @@ const overlay = css({ position: "absolute", inset: "0", zIndex: "1" });
  * The ceiling, the grid region below it, and the depth panel that covers both while open
  * (spec §4.2, §4.3). The two never show together: the open panel covers the ceiling, which stays
  * in place but hidden (out of the tab order and the accessibility tree), so it keeps its row and
- * the panel drop can start from it. The covered grid region is `inert`.
+ * the panel drop can start from it. The covered grid region is `inert`. While the panel drops open
+ * it is only a preview: `inert` and out of the accessibility tree, until `expanded`.
  *
- * Focus moves to the slider when the panel opens. When Done or Escape closes it, focus returns to
- * the ceiling; a close from elsewhere (a turn) leaves focus where it is.
+ * Focus moves to the slider when the panel has opened and to the ceiling when it has closed, unless
+ * it is outside this control by then.
  */
 export const DepthControl: ParentComponent<DepthControlProps> = (props) => {
+  let control: HTMLDivElement | undefined;
   let ceiling: HTMLButtonElement | undefined;
-  let refocus = false;
+  let slider: HTMLInputElement | undefined;
   const gradient = createMemo(() => depthGradient(ceilingStops(props.face, props.selection)));
 
-  const close = () => {
-    refocus = true;
-    props.onToggle();
+  // The body has focus when the element that had it is gone: the closed panel's, or in Safari none,
+  // since a click there doesn't focus a button.
+  const holdsFocus = () => {
+    const focused = document.activeElement;
+    return !focused || focused === document.body || control?.contains(focused);
   };
 
-  // After the close renders, so the ceiling is visible again and can take focus.
+  // A memo, so only a real change moves focus, not every pick or turn that rebuilds the state.
+  const expanded = createMemo(() => props.expanded);
+  // After the change renders, so whichever takes focus is visible and not inert.
   createEffect(
     on(
-      () => props.expanded,
-      (expanded) => {
-        if (!expanded && refocus) ceiling?.focus();
-        refocus = false;
+      expanded,
+      (open) => {
+        if (holdsFocus()) (open ? slider : ceiling)?.focus();
       },
       { defer: true },
     ),
   );
 
   return (
-    <div class={root}>
-      <div style={{ visibility: props.expanded ? "hidden" : undefined }}>
+    <div ref={(el) => (control = el)} class={root}>
+      {/* While the panel drops, the controller hides the strip itself. */}
+      <div
+        inert={props.expanded}
+        style={{ visibility: props.expanded && !props.dropping ? "hidden" : undefined }}
+      >
         <Ceiling
           ref={(el) => (ceiling = el)}
           face={props.face}
           selection={props.selection}
           gradient={gradient()}
-          onOpen={() => props.onToggle()}
+          onOpen={() => props.onToggle(true)}
+          planeRef={(el) => props.partRef?.("ceiling", el)}
         />
       </div>
       <div inert={props.expanded}>{props.children}</div>
-      <Show when={props.expanded}>
-        <div class={overlay}>
+      <Show when={props.expanded || props.dropping}>
+        <div
+          class={overlay}
+          inert={!props.expanded}
+          aria-hidden={props.expanded ? undefined : "true"}
+        >
           <DepthPanel
             face={props.face}
             selection={props.selection}
             gradient={gradient()}
             onDepth={(value) => props.onDepth(value)}
-            onDone={close}
+            onDone={() => props.onToggle(false)}
+            sliderRef={(el) => (slider = el)}
+            partRef={props.partRef}
           />
         </div>
       </Show>

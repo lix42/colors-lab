@@ -10,7 +10,7 @@ import {
   zoomBy,
 } from "./axis";
 import { axisOf, type Face, START_FACE, turn, type TurnDirection } from "./cube";
-import { type FaceLattice, GRID_SIZE, layFaceLattice } from "./face";
+import { type FaceLattice, faceLayout, GRID_SIZE, type GridLayout, layFaceLattice } from "./face";
 
 export type PickerState = {
   face: Face;
@@ -31,7 +31,7 @@ export type PickerAction =
   | { type: "setDepth"; value: number } // depth slider
   | { type: "turn"; direction: TurnDirection } // drag, wheel, peek strip, keyboard
   | { type: "zoom"; delta: 1 | -1 } // buttons, dblclick, pinch, Shift/Ctrl+wheel, keyboard
-  | { type: "toggleExpanded" } // ceiling click or drag, Done
+  | { type: "setExpanded"; open: boolean } // ceiling click or drag, Done, Escape
   | { type: "move"; dx: -1 | 0 | 1; dy: -1 | 0 | 1 }; // arrow keys in the grid
 
 type GridAxis = keyof FaceLattice;
@@ -50,6 +50,14 @@ const laidOut = (selection: Hsl, face: Face, zoom: ZoomLevel) => ({
   center: selection,
 });
 
+/** Whether both hold the same patches on each grid axis, compared by value. */
+export const sameLattices = (a: FaceLattice, b: FaceLattice): boolean =>
+  GRID_AXES.every((axis) => a[axis].origin === b[axis].origin && a[axis].step === b[axis].step);
+
+/** Where a state's grid shows its colors, and which patch the selection is on. */
+export const layoutOf = ({ face, lattice, center, selection }: PickerState): GridLayout =>
+  faceLayout(face, lattice, center, selection);
+
 /**
  * Whether the edge rule would see the same grid in both: face, zoom, and each grid axis's lattice,
  * center and selected value. Compared by value, since `view()` builds a new object on every read
@@ -58,12 +66,11 @@ const laidOut = (selection: Hsl, face: Face, zoom: ZoomLevel) => ({
 const sameGrid = (a: PickerState, b: PickerState): boolean =>
   a.face.depth === b.face.depth &&
   a.zoom === b.zoom &&
+  sameLattices(a.lattice, b.lattice) &&
   GRID_AXES.every((axis) => {
     const variable = a.face[axis];
     return (
       variable === b.face[axis] &&
-      a.lattice[axis].origin === b.lattice[axis].origin &&
-      a.lattice[axis].step === b.lattice[axis].step &&
       a.center[variable] === b.center[variable] &&
       a.selection[variable] === b.selection[variable]
     );
@@ -227,8 +234,8 @@ export const pickerReducer = (state: PickerState, action: PickerAction): PickerS
       if (zoom === state.zoom) return state;
       return { ...state, ...laidOut(state.selection, state.face, zoom) };
     }
-    case "toggleExpanded":
-      return { ...state, expanded: !state.expanded };
+    case "setExpanded":
+      return action.open === state.expanded ? state : { ...state, expanded: action.open };
     case "move":
       return move(state, action.dx, action.dy);
   }
