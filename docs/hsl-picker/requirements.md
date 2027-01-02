@@ -41,7 +41,6 @@ Every face has the same layout and is rendered by one component; only the variab
 - **Peek strips** — on each of the four grid edges, a plain strip with a chevron pointing toward its side. Tapping a strip turns the cube that way. They give touch and keyboard users a non-gesture way to turn, and each is labelled with the turn it makes.
   - The strips show no colors. A turn pivots on the selection, so the face it brings in crosses the grid at the selected column or row, not at the edge: no color on the edge can both preview that face and relate to the patches beside it.
   - Both strips on one axis lead to the **same** face (see [Turning the cube](#turning-the-cube)); they differ in their chevron and the direction of the turn animation.
-- **Swap hint** — a short line states what each swipe direction would swap (e.g. "↔ H⇄L · ↕ S⇄L").
 - **Confirm (bottom)** — see [Screens and flow](#screens-and-flow).
 
 ## Turning the cube
@@ -66,7 +65,7 @@ Starting face: depth = Lightness, x = Hue, y = Saturation.
 
 - **Collapsed:** the slider is drawn as a ceiling — a gradient panel tilted back in perspective (wider at the near/top edge, narrower where it meets the grid). The gradient runs through the depth variable's **full range** with the other two variables held at the selection, maximum at the near edge. A line marks the current depth value. The depth variable's name and value are labelled above it.
 - **On tap:** the ceiling swings down like a hatch into an expanded panel over the grid, containing a large swatch of the selected color (with its `hsl()` and hex values) and a **vertical** slider for the depth variable (maximum at the top, matching the ceiling). The swatch and the grid behind update live while dragging.
-- **Closing:** a Done button, Escape, or turning the cube collapses it, and the panel swings back up into the ceiling. The ceiling and the panel are never on screen together: the panel takes the ceiling's place.
+- **Closing:** a Done button below the panel (beside the zoom control, shown only while the panel is open), Escape, or turning the cube collapses it, and the panel swings back up into the ceiling. The ceiling and the panel are never on screen together: the panel takes the ceiling's place.
 - **Not zoomed.** The ceiling and the vertical slider always span the depth variable's full range, whatever the zoom level. They are the coarse control; fine-tuning a variable means turning the cube so it lies on a grid axis and zooming there.
 
 ## Zoom (fine-tuning)

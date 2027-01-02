@@ -46,6 +46,12 @@ the narrative beside it. Append entries (`tasks log <id> "…"`); don't rewrite 
   the state when it commits, so `state` is the old one while it plays. In jsdom
   (no `element.animate`) and under reduced motion, triggered transitions and
   settles are instant; tests play them with `fakeAnimate` (`src/picker/fakeAnimate.ts`).
+- **gesture-wiring:** `useGestures` (`src/picker/useGestures.ts`) turns pointer and
+  wheel input into `Transitions` calls. The grid's listeners sit on the still
+  container of both faces, not on a face, so input during a turn isn't lost.
+  `begin` returns false when it refuses: drive a transition only after true. An
+  element whose drags are gestures gets the `draggable` class, and small outlined
+  buttons `outlineButton` (both in `surface.ts`).
 
 ## theme
 
@@ -131,10 +137,14 @@ the narrative beside it. Append entries (`tasks log <id> "…"`); don't rewrite 
 
 ## gesture-wiring
 
-**Status:** not started
-**Updated:** 2026-10-19
+**Status:** done
+**Updated:** 2027-01-01
 
 - 2026-10-19: filed. Goal: useGestures.ts: tracked drag and pinch, panel drag, wheel, dblclick
+- 2026-12-30: Started. Agreed plan, one PR: begin() returns whether it accepted the gesture; useGestures.ts wires pointers (grid: turn and pinch; ceiling and open panel: pointerGesture with one accepted direction), the click swallower and the wheel. Departures from the spec: the closing drag starts on the panel's header and its swatch (from the header alone a slow drag runs out of screen on a phone); move/up/cancel are listened for on the document and a move with no button held cancels, so a lost release can't start a phantom turn or leave a transition tracked; double-click zoom sits on the patches in FaceGrid, which already dispatches zoom for keys.
+- 2026-12-30: Implemented: useGestures.ts (refs stage, grid, ceiling, panelHandle), begin() returns a boolean, double-click zoom in FaceGrid, draggable class in surface.ts. Found in Chrome: during a turn the outgoing face has rotated away and the incoming one is inert, so a second swipe panned the page and a wheel burst scrolled it; the grid's listeners now sit on the still container of both faces (the stage) and judge by the grid's resting box while a turn runs. Verified: vp check, vp test (1846; 14 wiring mutations all caught), vp build, build-storybook; headless Chrome over CDP with real touch, pinch, mouse and wheel input: drags commit and cancel, no drag picks, swipes 30 to 400 ms apart chain, the page never scrolls, a slow header drag runs out of screen at 390 px while the swatch closes the panel, the slider still drags. Known, by the classifier's design: overshooting a pinch level by about 7% locks the next level the same way, and pinching back in the same pinch then holds at 0. Still to do: a real phone and trackpad; Safari and Firefox untested.
+- 2027-01-01: User tried it on their devices: looks good. Two changes they asked for: the swap hint is gone (hard to read, no help; swapHint removed), and the panel's Done button moved into the face's footer, where the hint was, shown only while the panel is open. Done handles Escape itself, being outside the panel; DepthPanel's onDone is now onClose, and the panel's label (not a header row) is the drag handle beside the swatch.
+- 2027-01-01: Done. Landed: src/picker/useGestures.ts (refs stage, grid, ceiling, panelHandle), begin() returning whether it took the gesture, double-click zoom in FaceGrid, Done in the face's footer, the swap hint gone, and shared outlineButton / draggable classes in surface.ts. Simplify pass: the click swallower is one deadline (swallowUntil) instead of a flag and a timer. Ship review (bugs opus, tests, conventions, types, docs; two re-review rounds on the fixes, clean): no bugs; added tests for a flick, a cancelled pinch and vertical turns (the stubbed face is now 400 × 600, so width and height can't be mixed up), and corrected where the spec says the listeners sit. Left alone, older than this task: a double-click on an edge patch at 16× cancels the edge re-lay though the zoom does nothing, so the selection stays on the edge. For press-drag-select: useGestures owns the one-finger drag on the grid, so the press has to be told apart from a turn there.
 
 ## press-drag-select
 

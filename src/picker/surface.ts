@@ -62,3 +62,17 @@ export const inkOnColor: Record<keyof typeof INK_ON_COLOR, string> = {
 export const focusRing = css({
   _focusVisible: { outline: "2px solid", outlineColor: "picker.ink", outlineOffset: "2px" },
 });
+
+/** The picker's small outlined buttons; each adds its own content layout and type. */
+export const outlineButton = css({
+  h: "8",
+  borderWidth: "1px",
+  borderColor: "picker.line",
+  rounded: "md",
+  bgColor: "transparent",
+  color: "picker.ink",
+  cursor: "pointer",
+});
+
+/** An element whose drags are gestures (spec §5.1): the browser neither pans, zooms nor selects text. */
+export const draggable = css({ touchAction: "none", userSelect: "none" });

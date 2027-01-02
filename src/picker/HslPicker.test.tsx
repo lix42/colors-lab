@@ -298,6 +298,23 @@ describe("HslPicker transitions", () => {
     expect(ceiling()).toHaveFocus();
   });
 
+  it.each([
+    ["a click", (done: HTMLElement) => fireEvent.click(done)],
+    ["Escape", (done: HTMLElement) => fireEvent.keyDown(done, { key: "Escape" })],
+  ])("closes the panel from Done by %s, and refocuses the ceiling", (_, act) => {
+    renderPicker();
+    const done = () => screen.queryByRole("button", { name: "Done" });
+    expect(done()).toBeNull();
+    fireEvent.click(ceiling());
+    fake.end();
+    done()!.focus();
+    act(done()!);
+    fake.end();
+    expect(screen.queryByRole("slider")).toBeNull();
+    expect(done()).toBeNull();
+    expect(ceiling()).toHaveFocus();
+  });
+
   it("doesn't take focus back from a control outside the panel", () => {
     renderPicker();
     fireEvent.click(ceiling());

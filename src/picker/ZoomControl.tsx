@@ -1,7 +1,7 @@
 import type { Component } from "solid-js";
 import { css, cx } from "../../styled-system/css";
 import { type ZoomLevel, zoomBy, zoomLabel } from "../hsl/axis";
-import { focusRing } from "./surface";
+import { focusRing, outlineButton } from "./surface";
 
 export type ZoomControlProps = {
   zoom: ZoomLevel;
@@ -11,20 +11,14 @@ export type ZoomControlProps = {
 const root = css({ display: "inline-flex", alignItems: "center", gap: "2" });
 
 const button = cx(
+  outlineButton,
   css({
     w: "8",
-    h: "8",
     p: "0",
     display: "grid",
     placeItems: "center",
-    borderWidth: "1px",
-    borderColor: "picker.line",
-    rounded: "md",
-    bgColor: "transparent",
-    color: "picker.ink",
     fontSize: "lg",
     lineHeight: "1",
-    cursor: "pointer",
     // Panda's _disabled matches aria-disabled="true" too
     _disabled: { opacity: 0.4, cursor: "default" },
   }),

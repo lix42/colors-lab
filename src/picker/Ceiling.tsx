@@ -4,7 +4,7 @@ import type { Hsl } from "../color/hsl";
 import type { Face } from "../hsl/cube";
 import { depthLabel, markerTop } from "../hsl/depth";
 import { CEILING_PERSPECTIVE, CEILING_TILT } from "../hsl/motion";
-import { focusRing, GRID_WIDTH } from "./surface";
+import { draggable, focusRing, GRID_WIDTH } from "./surface";
 
 export type CeilingProps = {
   face: Face;
@@ -68,7 +68,7 @@ export const Ceiling: Component<CeilingProps> = (props) => {
     <button
       ref={props.ref}
       type="button"
-      class={cx(buttonClass, focusRing)}
+      class={cx(buttonClass, focusRing, draggable)}
       aria-label={`${depthLabel(props.face.depth, value())}. Open slider`}
       onClick={() => props.onOpen()}
       style={{

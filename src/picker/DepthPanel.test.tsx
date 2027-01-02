@@ -14,17 +14,17 @@ const HUE_FACE: Face = { depth: "h", x: "s", y: "l" };
 
 const renderPanel = (face: Face = START_FACE, selection = SELECTION) => {
   const onDepth = vi.fn();
-  const onDone = vi.fn();
+  const onClose = vi.fn();
   render(() => (
     <DepthPanel
       face={face}
       selection={selection}
       gradient={depthGradient(ceilingStops(face, selection))}
       onDepth={onDepth}
-      onDone={onDone}
+      onClose={onClose}
     />
   ));
-  return { slider: screen.getByRole("slider") as HTMLInputElement, onDepth, onDone };
+  return { slider: screen.getByRole("slider") as HTMLInputElement, onDepth, onClose };
 };
 
 describe("DepthPanel", () => {
@@ -84,15 +84,9 @@ describe("DepthPanel", () => {
     expect(onDepth).not.toHaveBeenCalled();
   });
 
-  it("calls onDone from Escape anywhere in the panel", () => {
-    const { onDone } = renderPanel();
-    fireEvent.keyDown(screen.getByRole("button", { name: "Done" }), { key: "Escape" });
-    expect(onDone).toHaveBeenCalledOnce();
-  });
-
-  it("calls onDone from Done", () => {
-    const { onDone } = renderPanel();
-    fireEvent.click(screen.getByRole("button", { name: "Done" }));
-    expect(onDone).toHaveBeenCalledOnce();
+  it("calls onClose from Escape in the panel", () => {
+    const { slider, onClose } = renderPanel();
+    fireEvent.keyDown(slider, { key: "Escape" });
+    expect(onClose).toHaveBeenCalledOnce();
   });
 });

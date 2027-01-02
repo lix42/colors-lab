@@ -3,7 +3,7 @@ import { cx, sva } from "../../styled-system/css";
 import { contrastInk, type Hsl, toCss, toHex } from "../color/hsl";
 import type { Face, Variable } from "../hsl/cube";
 import { depthLabel, depthMax, formatDepth, stepDepth } from "../hsl/depth";
-import { focusRing, inkOnColor, surface, texture } from "./surface";
+import { draggable, inkOnColor, surface, texture } from "./surface";
 import type { PartRef } from "./transition";
 
 // The range input's pseudo-elements need one rule per engine: a selector list would drop the whole
@@ -29,7 +29,7 @@ const thumb = {
 } as const;
 
 const panel = sva({
-  slots: ["root", "gradient", "content", "header", "label", "done", "body", "swatch", "slider"],
+  slots: ["root", "gradient", "content", "label", "body", "swatch", "slider"],
   base: {
     root: {
       position: "relative",
@@ -50,19 +50,7 @@ const panel = sva({
       pointerEvents: "none",
     },
     content: { display: "flex", flexDirection: "column", gap: "4", h: "full" },
-    header: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "3" },
     label: { fontWeight: "600" },
-    done: {
-      px: "3",
-      py: "1.5",
-      rounded: "md",
-      borderWidth: "1px",
-      borderColor: "picker.line",
-      bgColor: "transparent",
-      color: "picker.ink",
-      fontWeight: "500",
-      cursor: "pointer",
-    },
     body: { display: "flex", flex: "1", gap: "4", minH: "0" },
     swatch: {
       display: "flex",
@@ -139,34 +127,37 @@ export const DepthSlider: Component<DepthSliderProps> = (props) => {
   );
 };
 
+/** A key handler that closes the panel on Escape. */
+export const onEscape = (close: () => void) => (e: KeyboardEvent) => {
+  if (e.key !== "Escape") return;
+  e.preventDefault();
+  close();
+};
+
 export type DepthPanelProps = {
   face: Face;
   selection: Hsl;
   /** `depthGradient(ceilingStops(face, selection))`, for the slider track. */
   gradient: string;
   onDepth: (value: number) => void;
-  /** Done, or Escape anywhere in the panel. */
-  onDone: () => void;
+  /** Escape anywhere in the panel. */
+  onClose: () => void;
   /** The slider, which the host focuses once the panel is open. */
   sliderRef?: (el: HTMLInputElement) => void;
+  /** The label and the swatch, which close the panel when dragged up; never the slider. */
+  handleRef?: (el: HTMLElement) => void;
   partRef?: PartRef;
 };
 
 /**
- * The open depth control, shown over the ceiling (spec §4.3): the depth name and value, Done, a
- * swatch of the selection, and the slider.
+ * The open depth control, shown over the ceiling (spec §4.3): the depth name and value, a swatch
+ * of the selection, and the slider. Its Done button is in the face's footer, below it.
  */
 export const DepthPanel: Component<DepthPanelProps> = (props) => {
   const classes = panel();
   const sliderId = createUniqueId();
   const variable = () => props.face.depth;
   const value = () => props.selection[variable()];
-
-  const onKeyDown = (e: KeyboardEvent) => {
-    if (e.key !== "Escape") return;
-    e.preventDefault();
-    props.onDone();
-  };
 
   return (
     <div
@@ -176,19 +167,21 @@ export const DepthPanel: Component<DepthPanelProps> = (props) => {
         "--selection-color": toCss(props.selection),
         "--panel-gradient": props.gradient,
       }}
-      onKeyDown={onKeyDown}
+      onKeyDown={onEscape(() => props.onClose())}
     >
       <div ref={(el) => props.partRef?.("panelContent", el)} class={classes.content}>
-        <div class={classes.header}>
-          <label for={sliderId} class={classes.label}>
-            {depthLabel(variable(), value())}
-          </label>
-          <button type="button" class={cx(classes.done, focusRing)} onClick={() => props.onDone()}>
-            Done
-          </button>
-        </div>
+        <label
+          ref={(el) => props.handleRef?.(el)}
+          for={sliderId}
+          class={cx(classes.label, draggable)}
+        >
+          {depthLabel(variable(), value())}
+        </label>
         <div class={classes.body}>
-          <div class={cx(classes.swatch, inkOnColor[contrastInk(props.selection)])}>
+          <div
+            ref={(el) => props.handleRef?.(el)}
+            class={cx(classes.swatch, draggable, inkOnColor[contrastInk(props.selection)])}
+          >
             <span>{toCss(props.selection)}</span>
             <span>{toHex(props.selection)}</span>
           </div>

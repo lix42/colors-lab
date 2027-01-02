@@ -1,8 +1,9 @@
 ---
 title: Gesture wiring
-status: todo
+status: done
 deps: [cube/gestures, picker/compose, picker/transitions]
 summary: "useGestures.ts: tracked drag and pinch, panel drag, wheel, dblclick"
+done: "2027-01-01 #26"
 ---
 
 # Gesture wiring
@@ -27,12 +28,12 @@ Spec [ยง5](../../hsl-picker/design-spec.md#5-interaction-and-input-handling), [ย
   `pinchEnd` drive tracked zooms, one per level (`pinchLevel` commits it). Arm the
   click swallower once `claimed(state)` is true: a two-pointer touch that never
   locks emits no event but is still no click.
-- Wheel: non-passive listener added in `onMount`, removed in `onCleanup`, through
+- Wheel: non-passive listener added by the stage ref, removed in `onCleanup`, through
   `wheelGesture`; triggered actions. Convert line-mode deltas (`deltaMode` 1,
   Firefox's mouse wheel) to px first, or a notch never passes the 30 px threshold.
-- `dblclick` on a patch: zoom, `altKey` zooms out.
-- Panel drag: down from the ceiling, up on the open panel's header; the slider
-  track never starts a drag. Past the slop it captures the pointer and arms the
+- `dblclick` on a patch: zoom, `altKey` zooms out (in `FaceGrid`, like its keys).
+- Panel drag: down from the ceiling, up on the open panel's label or
+  swatch; the slider never starts a drag. Past the slop it captures the pointer and arms the
   same click swallower, so the ceiling's own click doesn't open the panel after a
   cancelled drag, and a drag that leaves the button still settles.
 - Triggered input during a tracked drag is ignored.

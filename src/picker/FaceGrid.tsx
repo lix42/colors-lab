@@ -106,6 +106,12 @@ export const FaceGrid: Component<FaceGridProps> = (props) => {
     }
   };
 
+  // The clicks before it have already picked the patch, and a pick never moves the grid (spec §5.3).
+  const onDblClick = (e: MouseEvent) => {
+    cancelRelay();
+    props.dispatch({ type: "zoom", delta: e.altKey ? -1 : 1 });
+  };
+
   const onKeyDown = (e: KeyboardEvent) => {
     const action = gridKeyAction(e);
     if (!action) return;
@@ -122,7 +128,6 @@ export const FaceGrid: Component<FaceGridProps> = (props) => {
       class={grid}
       style={faceVars(props.params)}
       onKeyDown={onKeyDown}
-      onDblClick={cancelRelay}
     >
       <span id={descriptionId} class={hidden}>
         {GRID_KEYS}
@@ -148,6 +153,7 @@ export const FaceGrid: Component<FaceGridProps> = (props) => {
               class={patch}
               style={{ background }}
               onClick={() => pick(col, row)}
+              onDblClick={onDblClick}
             />
           );
         }}

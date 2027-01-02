@@ -45,23 +45,18 @@ describe("DepthControl", () => {
     const region = () => screen.getByText("patch").parentElement!;
     expect(region().inert).toBe(true);
 
-    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    fireEvent.keyDown(screen.getByRole("slider"), { key: "Escape" });
     expect(screen.queryByRole("slider")).not.toBeInTheDocument();
     expect(ceiling()).toBeInTheDocument();
     expect(region().inert).toBe(false);
   });
 
-  it("moves focus into the slider on open and back to the ceiling on Done", () => {
+  it("moves focus into the slider on open", () => {
     const { ceiling } = renderControl();
     ceiling()!.focus();
 
     fireEvent.click(ceiling()!);
     expect(screen.getByRole("slider")).toHaveFocus();
-
-    const done = screen.getByRole("button", { name: "Done" });
-    done.focus();
-    fireEvent.click(done);
-    expect(ceiling()).toHaveFocus();
   });
 
   it("closes on Escape from the slider and returns focus to the ceiling", () => {

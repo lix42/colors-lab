@@ -24,8 +24,16 @@ import {
 } from "../hsl/state";
 import { NO_TINT, screenScheme, tintedSurface } from "../hsl/theme";
 import { PickerFace } from "./PickerFace";
-import { focusRing, ground, inkOnColor, PICKER_MAX_WIDTH } from "./surface";
+import {
+  draggable,
+  focusRing,
+  ground,
+  inkOnColor,
+  outlineButton,
+  PICKER_MAX_WIDTH,
+} from "./surface";
 import { createTransitions, type PartName } from "./transition";
+import { useGestures } from "./useGestures";
 
 export type HslPickerProps = {
   /** Controlled: the selection; update it from `onChange`. Fixed at mount: set it from the start. */
@@ -66,18 +74,11 @@ const picker = sva({
     title: { fontSize: "md", fontWeight: "600" },
     close: {
       w: "8",
-      h: "8",
       p: "0",
       display: "grid",
       placeItems: "center",
-      borderWidth: "1px",
-      borderColor: "picker.line",
-      rounded: "md",
-      bgColor: "transparent",
-      color: "picker.ink",
       fontSize: "lg",
       lineHeight: "1",
-      cursor: "pointer",
     },
     // Filled with the selection (spec §7): the color comes in as --selection-color on the root.
     confirm: {
@@ -97,6 +98,7 @@ const picker = sva({
 const hidden = css({ srOnly: true });
 // The face, and during a turn the target face over it.
 const faces = css({
+  position: "relative",
   display: "grid",
   gridTemplateColumns: "minmax(0, 1fr)",
   "& > *": { gridArea: "1 / 1" },
@@ -145,8 +147,10 @@ export const HslPicker: Component<HslPickerProps> = (props) => {
       if (parts[name] === el) delete parts[name];
     });
   };
-  const transitions = createTransitions({ view, apply, part: (name) => parts[name] });
+  const part = (name: PartName) => parts[name];
+  const transitions = createTransitions({ view, apply, part });
   const { dispatch } = transitions;
+  const gestures = useGestures(transitions, part);
 
   const layout = createMemo(() => layoutOf(view()));
 
@@ -198,13 +202,14 @@ export const HslPicker: Component<HslPickerProps> = (props) => {
         <button
           type="button"
           aria-label="Close"
-          class={cx(classes.close, focusRing)}
+          class={cx(outlineButton, classes.close, focusRing)}
           onClick={() => props.onCancel()}
         >
           <span aria-hidden="true">×</span>
         </button>
       </header>
-      <div class={faces}>
+      {/* A gesture that starts during a turn lands here, not on a face (see `GestureRefs`). */}
+      <div ref={gestures.stage} class={cx(faces, facePreview() && draggable)}>
         <div ref={(el) => partRef("face", el)}>
           <PickerFace
             state={view()}
@@ -216,6 +221,7 @@ export const HslPicker: Component<HslPickerProps> = (props) => {
             gridPreview={gridPreview()}
             dropping={target()?.type === "setExpanded"}
             partRef={partRef}
+            gestures={gestures}
           />
         </div>
         <Show when={facePreview()}>

@@ -83,8 +83,12 @@ export type Transitions = {
   active: Accessor<Transition | null>;
   /** Runs any action, animated if it is a transition; returns the state it left. */
   dispatch: (action: PickerAction) => PickerState;
-  /** Starts a tracked transition at progress 0. Then `progress`, and one of `end` and `cancel`. */
-  begin: (action: SwapAction) => void;
+  /**
+   * Starts a tracked transition at progress 0. Then `progress`, and one of `end` and `cancel`: but
+   * only if it returns true. It refuses while another gesture tracks one, which those would drive,
+   * and when the panel is already as asked, or on its way there.
+   */
+  begin: (action: SwapAction) => boolean;
   progress: (progress: number) => void;
   /**
    * The finger lifted: commits or cancels. `velocity` is px/ms toward the target and `extent` the
@@ -354,13 +358,14 @@ export const createTransitions = (host: TransitionHost): Transitions => {
       }
     },
     begin: (action) => {
-      if (tracked()) return;
+      if (tracked()) return false;
       const from = landing();
       const limited = pickerReducer(from, action) === from;
       // Only a zoom has a limit to show; a panel already on its way there has nowhere to go.
-      if (limited && action.type !== "zoom") return;
+      if (limited && action.type !== "zoom") return false;
       finish();
       start({ type: "swap", action, limited });
+      return true;
     },
     progress: (progress) => {
       const current = tracked();

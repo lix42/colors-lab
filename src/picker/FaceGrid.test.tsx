@@ -180,25 +180,33 @@ describe("FaceGrid", () => {
       expect(actions().map((a) => a.type)).toEqual(["pick", "reachEnd", "pick"]);
     });
 
-    it("is cancelled by a double-click, a later pick and unmounting", () => {
+    it("is cancelled by a later pick and unmounting", () => {
       vi.useFakeTimers();
       const { patchAt, layout, actions, unmount } = renderGrid(sOnX());
       const { row } = layout().mark;
 
       fireEvent.click(patchAt(EDGE, row));
-      fireEvent.dblClick(patchAt(EDGE, row));
-      vi.advanceTimersByTime(EDGE_RELAY_DELAY);
-      expect(actions().map((a) => a.type)).toEqual(["pick"]);
-
-      fireEvent.click(patchAt(EDGE, row));
       fireEvent.click(patchAt(2, row)); // not an edge patch: no timer of its own
       vi.advanceTimersByTime(EDGE_RELAY_DELAY);
-      expect(actions().map((a) => a.type)).toEqual(["pick", "pick", "pick"]);
+      expect(actions().map((a) => a.type)).toEqual(["pick", "pick"]);
 
       fireEvent.click(patchAt(EDGE, row));
       unmount();
       vi.advanceTimersByTime(EDGE_RELAY_DELAY);
-      expect(actions().map((a) => a.type)).toEqual(["pick", "pick", "pick", "pick"]);
+      expect(actions().map((a) => a.type)).toEqual(["pick", "pick", "pick"]);
+    });
+
+    it("gives way to a double-click, which zooms: in, or out with Alt", () => {
+      vi.useFakeTimers();
+      const { patchAt, layout, actions } = renderGrid(sOnX());
+      const { row } = layout().mark;
+      const edge = patchAt(EDGE, row);
+      fireEvent.click(edge);
+      fireEvent.dblClick(edge);
+      vi.advanceTimersByTime(EDGE_RELAY_DELAY);
+      expect(actions().slice(1)).toEqual([{ type: "zoom", delta: 1 }]);
+      fireEvent.dblClick(edge, { altKey: true });
+      expect(actions().slice(2)).toEqual([{ type: "zoom", delta: -1 }]);
     });
   });
 

@@ -7,6 +7,7 @@ import { ceilingStops } from "../hsl/face";
 import { Ceiling } from "./Ceiling";
 import { DepthPanel } from "./DepthPanel";
 import type { PartRef } from "./transition";
+import type { GestureRefs } from "./useGestures";
 
 export type DepthControlProps = {
   face: Face;
@@ -14,12 +15,13 @@ export type DepthControlProps = {
   expanded: boolean;
   /** The panel drop is running, either way: `expanded` changes when it ends. */
   dropping?: boolean;
-  /** The ceiling asks to open the panel, Done or Escape to close it: `setExpanded`. */
+  /** The ceiling asks to open the panel, Escape in the panel to close it: `setExpanded`. */
   onToggle: (open: boolean) => void;
   onDepth: (value: number) => void;
   /** The grid region, which the open panel covers. */
   children: JSX.Element;
   partRef?: PartRef;
+  gestures?: GestureRefs;
 };
 
 const root = css({ position: "relative", display: "grid", gap: "4" });
@@ -69,7 +71,10 @@ export const DepthControl: ParentComponent<DepthControlProps> = (props) => {
         style={{ visibility: props.expanded && !props.dropping ? "hidden" : undefined }}
       >
         <Ceiling
-          ref={(el) => (ceiling = el)}
+          ref={(el) => {
+            ceiling = el;
+            props.gestures?.ceiling(el);
+          }}
           face={props.face}
           selection={props.selection}
           gradient={gradient()}
@@ -89,9 +94,10 @@ export const DepthControl: ParentComponent<DepthControlProps> = (props) => {
             selection={props.selection}
             gradient={gradient()}
             onDepth={(value) => props.onDepth(value)}
-            onDone={() => props.onToggle(false)}
+            onClose={() => props.onToggle(false)}
             sliderRef={(el) => (slider = el)}
             partRef={props.partRef}
+            handleRef={(el) => props.gestures?.panelHandle(el)}
           />
         </div>
       </Show>

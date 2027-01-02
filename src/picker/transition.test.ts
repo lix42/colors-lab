@@ -307,8 +307,8 @@ describe("a tracked transition", () => {
 
   it("ignores a second gesture", () => {
     const t = setup();
-    t.begin(TURN);
-    t.begin(ZOOM_IN);
+    expect(t.begin(TURN)).toBe(true);
+    expect(t.begin(ZOOM_IN)).toBe(false);
     expect(t.active()).toEqual({ type: "swap", action: TURN, limited: false });
   });
 
@@ -383,7 +383,7 @@ describe("a tracked transition", () => {
 
   it("doesn't start toward where the panel already is", () => {
     const t = setup();
-    t.begin(CLOSE);
+    expect(t.begin(CLOSE)).toBe(false);
     expect(t.active()).toBeNull();
   });
 
