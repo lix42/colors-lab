@@ -56,7 +56,7 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** The face composed: depth label, ceiling, axis labels, strips, grid, zoom and the swap hint. */
+/** The face composed: depth label, ceiling, axis labels, strips, grid and zoom. */
 export const Composed: Story = {};
 
 export const Zoomed: Story = { args: { zoom: 2 } };

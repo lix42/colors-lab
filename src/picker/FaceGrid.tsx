@@ -23,8 +23,11 @@ import {
 } from "../hsl/face";
 import { gridKeyAction, type PickerAction, type PickerState, reachesEnd } from "../hsl/state";
 
-/** How long an edge pick waits before the edge rule re-lays the grid: the double-click interval. */
-export const EDGE_RELAY_DELAY = 300;
+/**
+ * How long an edge pick waits before the edge rule re-lays the grid: the double-click interval. Pages
+ * can't read the system's; 500 ms is the usual default.
+ */
+export const EDGE_RELAY_DELAY = 500;
 
 /** The grid's accessible description: its keys (spec §5.5). */
 export const GRID_KEYS =
@@ -106,6 +109,12 @@ export const FaceGrid: Component<FaceGridProps> = (props) => {
     }
   };
 
+  // The clicks before it have already picked the patch, and a pick never moves the grid (spec §5.3).
+  const onDblClick = (e: MouseEvent) => {
+    cancelRelay();
+    props.dispatch({ type: "zoom", delta: e.altKey ? -1 : 1 });
+  };
+
   const onKeyDown = (e: KeyboardEvent) => {
     const action = gridKeyAction(e);
     if (!action) return;
@@ -122,7 +131,6 @@ export const FaceGrid: Component<FaceGridProps> = (props) => {
       class={grid}
       style={faceVars(props.params)}
       onKeyDown={onKeyDown}
-      onDblClick={cancelRelay}
     >
       <span id={descriptionId} class={hidden}>
         {GRID_KEYS}
@@ -148,6 +156,7 @@ export const FaceGrid: Component<FaceGridProps> = (props) => {
               class={patch}
               style={{ background }}
               onClick={() => pick(col, row)}
+              onDblClick={onDblClick}
             />
           );
         }}

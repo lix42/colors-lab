@@ -7,6 +7,7 @@ import { ceilingStops } from "../hsl/face";
 import { Ceiling } from "./Ceiling";
 import { DepthPanel } from "./DepthPanel";
 import type { PartRef } from "./transition";
+import type { GestureRefs } from "./useGestures";
 
 export type DepthControlProps = {
   face: Face;
@@ -14,12 +15,13 @@ export type DepthControlProps = {
   expanded: boolean;
   /** The panel drop is running, either way: `expanded` changes when it ends. */
   dropping?: boolean;
-  /** The ceiling asks to open the panel, Done or Escape to close it: `setExpanded`. */
+  /** The ceiling asks to open the panel, Escape in the panel to close it: `setExpanded`. */
   onToggle: (open: boolean) => void;
   onDepth: (value: number) => void;
   /** The grid region, which the open panel covers. */
   children: JSX.Element;
   partRef?: PartRef;
+  gestures?: GestureRefs;
 };
 
 const root = css({ position: "relative", display: "grid", gap: "4" });
@@ -29,7 +31,9 @@ const overlay = css({ position: "absolute", inset: "0", zIndex: "1" });
  * The ceiling, the grid region below it, and the depth panel that covers both while open
  * (spec §4.2, §4.3). The two never show together: the open panel covers the ceiling, which stays
  * in place but hidden (out of the tab order and the accessibility tree), so it keeps its row and
- * the panel drop can start from it. The covered grid region is `inert`. While the panel drops open
+ * the panel drop can start from it. The covered grid region is `inert`, from
+ * the moment the panel starts to drop: the panel isn't live yet, so input on it would reach the
+ * hidden patches. While the panel drops open
  * it is only a preview: `inert` and out of the accessibility tree, until `expanded`.
  *
  * Focus moves to the slider when the panel has opened and to the ceiling when it has closed, unless
@@ -69,7 +73,10 @@ export const DepthControl: ParentComponent<DepthControlProps> = (props) => {
         style={{ visibility: props.expanded && !props.dropping ? "hidden" : undefined }}
       >
         <Ceiling
-          ref={(el) => (ceiling = el)}
+          ref={(el) => {
+            ceiling = el;
+            props.gestures?.ceiling(el);
+          }}
           face={props.face}
           selection={props.selection}
           gradient={gradient()}
@@ -77,7 +84,7 @@ export const DepthControl: ParentComponent<DepthControlProps> = (props) => {
           planeRef={(el) => props.partRef?.("ceiling", el)}
         />
       </div>
-      <div inert={props.expanded}>{props.children}</div>
+      <div inert={Boolean(props.expanded || props.dropping)}>{props.children}</div>
       <Show when={props.expanded || props.dropping}>
         <div
           class={overlay}
@@ -89,9 +96,10 @@ export const DepthControl: ParentComponent<DepthControlProps> = (props) => {
             selection={props.selection}
             gradient={gradient()}
             onDepth={(value) => props.onDepth(value)}
-            onDone={() => props.onToggle(false)}
+            onClose={() => props.onToggle(false)}
             sliderRef={(el) => (slider = el)}
             partRef={props.partRef}
+            handleRef={(el) => props.gestures?.panelHandle(el)}
           />
         </div>
       </Show>

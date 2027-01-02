@@ -83,8 +83,12 @@ export type Transitions = {
   active: Accessor<Transition | null>;
   /** Runs any action, animated if it is a transition; returns the state it left. */
   dispatch: (action: PickerAction) => PickerState;
-  /** Starts a tracked transition at progress 0. Then `progress`, and one of `end` and `cancel`. */
-  begin: (action: SwapAction) => void;
+  /**
+   * Starts a tracked transition at progress 0. Then `progress`, and one of `end` and `cancel`: but
+   * only if it returns true. It refuses while another gesture tracks one, which those would drive,
+   * and when the panel is already as asked, or on its way there.
+   */
+  begin: (action: SwapAction) => boolean;
   progress: (progress: number) => void;
   /**
    * The finger lifted: commits or cancels. `velocity` is px/ms toward the target and `extent` the
@@ -188,6 +192,8 @@ const baseDuration = (transition: Transition): number => {
 export const createTransitions = (host: TransitionHost): Transitions => {
   const [active, setActive] = createSignal<Transition | null>(null);
   let run: Run | undefined;
+  /** An edge re-lay that came due while a finger tracked a transition. */
+  let overdue: Extract<PickerAction, { type: "reachEnd" }> | undefined;
 
   const part = (name: PartName): HTMLElement => {
     const el = host.part(name);
@@ -237,6 +243,15 @@ export const createTransitions = (host: TransitionHost): Transitions => {
   };
   onCleanup(() => run && halt(run));
 
+  /** Ends a transition that played out, then runs the re-lay that came due under a finger. */
+  const complete = () => {
+    finish();
+    const due = overdue;
+    overdue = undefined;
+    // The reducer drops it if the grid has changed since.
+    if (due) step(due);
+  };
+
   /** Renders the transition's previews and puts it at progress 0, tracked. */
   const start = (transition: Transition): Run => {
     const reduced = prefersReducedMotion();
@@ -265,7 +280,7 @@ export const createTransitions = (host: TransitionHost): Transitions => {
     played.outcome = outcome;
     halt(played);
     if (played.reduced || !canAnimate() || played.progress === to) {
-      finish();
+      complete();
       return;
     }
     const stops = progressStops(played.progress, to).map(({ progress, offset }) => ({
@@ -281,7 +296,7 @@ export const createTransitions = (host: TransitionHost): Transitions => {
       ),
     );
     // They share one timing, so any one's end is everyone's.
-    played.playing[0].onfinish = finish;
+    played.playing[0].onfinish = complete;
   };
 
   const playThrough = (transition: Transition) =>
@@ -323,7 +338,12 @@ export const createTransitions = (host: TransitionHost): Transitions => {
     if (plain) return host.apply(action);
     // A re-lay of a grid that is on its way out does nothing, so it doesn't cut that short.
     const from = landing();
-    if (tracked() || pickerReducer(from, action) === from) return host.view();
+    if (pickerReducer(from, action) === from) return host.view();
+    if (tracked()) {
+      // Its timer fires once, so it waits for the finger; an arrow key is just ignored.
+      if (action.type === "reachEnd") overdue = action;
+      return host.view();
+    }
     finish();
     const before = host.view();
     const next = host.apply(action);
@@ -354,13 +374,14 @@ export const createTransitions = (host: TransitionHost): Transitions => {
       }
     },
     begin: (action) => {
-      if (tracked()) return;
+      if (tracked()) return false;
       const from = landing();
       const limited = pickerReducer(from, action) === from;
       // Only a zoom has a limit to show; a panel already on its way there has nowhere to go.
-      if (limited && action.type !== "zoom") return;
+      if (limited && action.type !== "zoom") return false;
       finish();
       start({ type: "swap", action, limited });
+      return true;
     },
     progress: (progress) => {
       const current = tracked();

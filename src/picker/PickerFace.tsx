@@ -1,14 +1,16 @@
 import { type Component, createMemo, Show } from "solid-js";
 import { css, cx, sva } from "../../styled-system/css";
 import { type TurnDirection, type Variable, VARIABLES } from "../hsl/cube";
-import { depthLabel, formatDepth, gridLabel, swapHint, turnLabel } from "../hsl/depth";
+import { depthLabel, formatDepth, gridLabel, turnLabel } from "../hsl/depth";
 import { axisEnds, GRID_COLUMNS, type GridLayout, PEEK_TURN, type PeekSide } from "../hsl/face";
 import type { PickerAction, PickerState } from "../hsl/state";
 import { DepthControl } from "./DepthControl";
+import { onEscape } from "./DepthPanel";
 import { FaceGrid } from "./FaceGrid";
 import { PeekStrip } from "./PeekStrip";
-import { STRIP_THICKNESS, surface, texture } from "./surface";
+import { draggable, focusRing, outlineButton, STRIP_THICKNESS, surface, texture } from "./surface";
 import type { PartRef } from "./transition";
+import type { GestureRefs } from "./useGestures";
 import { ZoomControl } from "./ZoomControl";
 
 export type PickerFaceProps = {
@@ -27,6 +29,8 @@ export type PickerFaceProps = {
   /** The panel drop is running. */
   dropping?: boolean;
   partRef?: PartRef;
+  /** Absent on a preview, which takes no input. */
+  gestures?: GestureRefs;
 };
 
 // The gap between the grid and each strip.
@@ -54,7 +58,7 @@ const face = sva({
     "axisLabel",
     "axisName",
     "footer",
-    "hint",
+    "done",
   ],
   base: {
     root: {
@@ -114,7 +118,7 @@ const face = sva({
     },
     axisName: { color: "picker.ink", fontWeight: "500" },
     footer: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "4" },
-    hint: { fontSize: "xs", color: "picker.muted" },
+    done: { px: "3", fontWeight: "500" },
   },
 });
 
@@ -164,7 +168,8 @@ const AxisLabel: Component<{ class: string; variable: Variable; low: number; hig
 /**
  * One face of the cube (spec §4.2): the depth label, the depth control (ceiling, and the panel that
  * covers it and the grid region while open), the grid region (axis labels and the four peek
- * strips around the grid), and a footer with the zoom control and the swap hint.
+ * strips around the grid), and a footer with the zoom control and, while the panel is open, its
+ * Done button.
  */
 export const PickerFace: Component<PickerFaceProps> = (props) => {
   const classes = face();
@@ -192,6 +197,7 @@ export const PickerFace: Component<PickerFaceProps> = (props) => {
         expanded={props.state.expanded}
         dropping={props.dropping}
         partRef={props.partRef}
+        gestures={props.gestures}
         onToggle={props.onToggle}
         onDepth={(value) => props.dispatch({ type: "setDepth", value })}
       >
@@ -202,7 +208,7 @@ export const PickerFace: Component<PickerFaceProps> = (props) => {
             low={ends().bottom}
             high={ends().top}
           />
-          <div class={classes.plane}>
+          <div ref={(el) => props.gestures?.grid(el)} class={cx(classes.plane, draggable)}>
             <div class={cx(classes.textureLayer, texture)} aria-hidden="true" />
             {strip("top")}
             {strip("left")}
@@ -241,10 +247,17 @@ export const PickerFace: Component<PickerFaceProps> = (props) => {
       </DepthControl>
       <div class={classes.footer}>
         <ZoomControl zoom={props.state.zoom} onZoom={props.onZoom} />
-        {/* Describes swipes, which assistive tech users don't make; the strips carry the turns. */}
-        <span class={classes.hint} aria-hidden="true">
-          {swapHint(props.state.face)}
-        </span>
+        <Show when={props.state.expanded}>
+          <button
+            type="button"
+            class={cx(outlineButton, classes.done, focusRing)}
+            onClick={() => props.onToggle(false)}
+            // Outside the panel, whose own Escape doesn't reach here.
+            onKeyDown={onEscape(() => props.onToggle(false))}
+          >
+            Done
+          </button>
+        </Show>
       </div>
     </div>
   );
