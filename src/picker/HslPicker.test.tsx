@@ -280,6 +280,10 @@ describe("HslPicker transitions", () => {
     opener.focus();
     fireEvent.click(opener);
     expect(screen.queryByRole("slider")).toBeNull();
+    // Behind the panel already. jsdom has `inert` only as a property.
+    const behind = (el: HTMLElement | null): boolean =>
+      !!el && (el.inert || behind(el.parentElement));
+    expect(behind(grid())).toBe(true);
     expect(opener).toHaveFocus();
     fireEvent.click(opener); // still opening: asks for what is already happening
     fake.end();

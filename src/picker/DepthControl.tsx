@@ -31,7 +31,9 @@ const overlay = css({ position: "absolute", inset: "0", zIndex: "1" });
  * The ceiling, the grid region below it, and the depth panel that covers both while open
  * (spec §4.2, §4.3). The two never show together: the open panel covers the ceiling, which stays
  * in place but hidden (out of the tab order and the accessibility tree), so it keeps its row and
- * the panel drop can start from it. The covered grid region is `inert`. While the panel drops open
+ * the panel drop can start from it. The covered grid region is `inert`, from
+ * the moment the panel starts to drop: the panel isn't live yet, so input on it would reach the
+ * hidden patches. While the panel drops open
  * it is only a preview: `inert` and out of the accessibility tree, until `expanded`.
  *
  * Focus moves to the slider when the panel has opened and to the ceiling when it has closed, unless
@@ -82,7 +84,7 @@ export const DepthControl: ParentComponent<DepthControlProps> = (props) => {
           planeRef={(el) => props.partRef?.("ceiling", el)}
         />
       </div>
-      <div inert={props.expanded}>{props.children}</div>
+      <div inert={Boolean(props.expanded || props.dropping)}>{props.children}</div>
       <Show when={props.expanded || props.dropping}>
         <div
           class={overlay}

@@ -435,13 +435,41 @@ describe("the edge rule's re-lay", () => {
     });
   });
 
-  it("is ignored during a tracked transition", () => {
+  it("waits for a tracked transition to settle back", () => {
     const t = setup(initialPickerState(START));
     const after = edgePick(t);
     t.begin(TURN);
     t.dispatch({ type: "reachEnd", after });
     expect(t.view()).toBe(after);
     expect(t.active()).toEqual({ type: "swap", action: TURN, limited: false });
+    t.progress(0.3);
+    t.cancel();
+    fake.end();
+    expect(t.view()).toEqual(pickerReducer(after, { type: "reachEnd", after }));
+    expect(t.active()).toMatchObject({ type: "relay" });
+    fake.end();
+    expect(t.active()).toBeNull();
+  });
+
+  it("runs at once when the tracked transition it waited for ends where it is", () => {
+    const t = setup(initialPickerState(START));
+    const after = edgePick(t);
+    t.begin(TURN);
+    t.dispatch({ type: "reachEnd", after });
+    t.cancel();
+    expect(t.view()).toEqual(pickerReducer(after, { type: "reachEnd", after }));
+  });
+
+  it("is dropped when the tracked transition it waited for replaces the grid", () => {
+    const t = setup(initialPickerState(START));
+    const after = edgePick(t);
+    t.begin(TURN);
+    t.dispatch({ type: "reachEnd", after });
+    t.progress(0.8);
+    t.end();
+    fake.end();
+    expect(t.view()).toEqual(pickerReducer(after, TURN));
+    expect(t.active()).toBeNull();
   });
 
   it("keeps the old grid's mark when the move lands past its edge", () => {

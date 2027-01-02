@@ -202,6 +202,7 @@ describe("FaceGrid", () => {
       const { row } = layout().mark;
       const edge = patchAt(EDGE, row);
       fireEvent.click(edge);
+      vi.advanceTimersByTime(450); // slow, but within the usual system interval
       fireEvent.dblClick(edge);
       vi.advanceTimersByTime(EDGE_RELAY_DELAY);
       expect(actions().slice(1)).toEqual([{ type: "zoom", delta: 1 }]);

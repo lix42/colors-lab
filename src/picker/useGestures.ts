@@ -6,6 +6,7 @@ import {
   POINTER_IDLE,
   pointerGesture,
   type PointerInput,
+  WHEEL_GAP,
   WHEEL_IDLE,
   wheelGesture,
 } from "../hsl/gestures";
@@ -51,8 +52,10 @@ const overLayout = (el: HTMLElement, stage: HTMLElement, { clientX, clientY }: M
 type Drag = { action: SwapAction; extent: () => number };
 
 /**
- * Feeds the pointers that go down on `el`, where `accepts` them, to `pointerGesture`. Once a gesture
- * is no click it captures the pointer, and the click that follows it is swallowed (spec §5.1).
+ * Feeds the pointers that go down on `el` to `pointerGesture`. A gesture starts only where `accepts`
+ * says; once one has, another finger joins it from anywhere on `el`, so a wide pinch may end off the
+ * grid. Once a gesture is no click it captures the pointer, and the click that follows it is
+ * swallowed (spec §5.1).
  */
 const listenPointers = (
   el: HTMLElement,
@@ -92,9 +95,14 @@ const listenPointers = (
       // A pointer that is already down lost its release: a context menu can take it.
       feed("cancel", e);
       if (state.phase === "idle") swallowUntil = 0;
-      if (accepts(e)) feed("down", e);
+      if (state.phase !== "idle") {
+        // It belongs to this gesture alone: on the ceiling it would start a panel drag too.
+        e.stopPropagation();
+        feed("down", e);
+      } else if (accepts(e)) feed("down", e);
     },
-    { signal },
+    // Capture, so the gesture under way gets a joining finger before the element it lands on.
+    { signal, capture: true },
   );
 
   // On the document: before the slop there is no capture, and a mouse can leave `el` by then.
@@ -247,10 +255,23 @@ export const useGestures = (
       );
 
       let wheel = WHEEL_IDLE;
+      // When the page last scrolled from off the grid: that gesture goes on being the page's, even
+      // once it brings the grid under the pointer.
+      let elsewhere = Number.NEGATIVE_INFINITY;
+      document.addEventListener(
+        "wheel",
+        (e) => {
+          if (!el.contains(e.target as Node)) elsewhere = e.timeStamp;
+        },
+        { signal, passive: true, capture: true },
+      );
       el.addEventListener(
         "wheel",
         (e) => {
-          if (!onGrid(e)) return;
+          if (e.timeStamp - elsewhere <= WHEEL_GAP || !onGrid(e)) {
+            elsewhere = e.timeStamp;
+            return;
+          }
           const scale = wheelScale(e, el);
           e.preventDefault();
           const result = wheelGesture(wheel, {

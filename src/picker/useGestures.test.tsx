@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, within } from "@solidjs/testing-library";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { patchIndex } from "../hsl/face";
+import { WHEEL_GAP } from "../hsl/gestures";
 import { fakeAnimate } from "./fakeAnimate";
 import { HslPicker } from "./HslPicker";
 import { CLICK_WINDOW } from "./useGestures";
@@ -277,6 +278,24 @@ describe("a pinch on the grid", () => {
     expect(zoom()).toContain("2×");
   });
 
+  it.each([
+    ["the card, beside the grid", () => screen.getByText("Hue").parentElement!],
+    ["the ceiling", ceiling],
+  ])("takes a second finger that lands on %s", (_, el) => {
+    renderPicker();
+    down(patch(), { id: 1 });
+    down(el(), { id: 2, x: 100 });
+    move({ id: 2, x: 100, y: 15 }); // enough to drag the ceiling, not yet a pinch
+    move({ id: 2, x: 100, y: 180 });
+    expect(zoom()).toContain("2×");
+    expect(slider()).toBeNull();
+    up({ id: 2, x: 100, y: 180 });
+    up({ id: 1 });
+    fake.end();
+    expect(face()).toBe(START);
+    expect(slider()).toBeNull();
+  });
+
   it("goes back at the zoom limit", () => {
     renderPicker();
     twoFingers();
@@ -387,6 +406,22 @@ describe("the wheel", () => {
     renderPicker();
     expect(fireEvent.wheel(ceiling(), { deltaY: 40 })).toBe(true);
     expect(fake.running).toHaveLength(0);
+  });
+
+  it.each([
+    ["the page", () => document.body],
+    ["elsewhere on the picker", ceiling],
+  ])("leaves a scroll that started on %s to the page when the grid comes under it", (_, el) => {
+    renderPicker();
+    fireEvent.wheel(el(), { deltaY: 40 });
+    for (let i = 0; i < 3; i++) {
+      vi.advanceTimersByTime(WHEEL_GAP - 1);
+      expect(wheel({ deltaY: 40 })).toBe(true);
+    }
+    expect(fake.running).toHaveLength(0);
+    vi.advanceTimersByTime(WHEEL_GAP + 1);
+    expect(wheel({ deltaY: 40 })).toBe(false);
+    expect(fake.running).not.toHaveLength(0);
   });
 
   it("keeps the page still while a turn moves the faces under it", () => {
